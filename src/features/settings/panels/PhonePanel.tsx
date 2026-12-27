@@ -4,8 +4,8 @@
  * The page is off until the person turns it on. The panel then asks which of the
  * computer's addresses the phone will open. The first such pick lets the host
  * answer on every network; before it, only the computer itself reaches the
- * page. The picked address is shown as a QR code beside a one-time code, which
- * is shown once, here, and disappears when a phone uses it.
+ * page. An address the page answers at is shown as a QR code beside a one-time
+ * code, which is shown once, here, and disappears when a phone uses it.
  */
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 
@@ -33,6 +33,8 @@ export interface PhoneActions {
   /** Answers the new status, or the words for why the settings were refused. */
   readonly save: (settings: PhonePageSettings) => Promise<PhonePageStatus | string>;
   readonly addresses: () => Promise<readonly PhoneAddress[] | null>;
+  /** Whether the page answers at one of those addresses now. */
+  readonly answers: (url: string) => Promise<boolean>;
   readonly startPairing: () => Promise<PhonePairingCode | null>;
   readonly cancelPairing: () => Promise<boolean>;
   readonly remove: (phoneId: string) => Promise<PhonePageStatus | null>;
@@ -47,8 +49,11 @@ type Step =
       readonly kind: "asking";
       readonly addresses: readonly PhoneAddress[];
       readonly picked: PhoneAddress | null;
+      /** Whether the page was seen to answer at the picked address. */
+      readonly answers: boolean;
       readonly code: PhonePairingCode | null;
-    };
+    }
+  | { readonly kind: "silent" };
 
 const IDLE: Step = { kind: "idle" };
 
@@ -57,8 +62,13 @@ function retryable(step: Step): Step {
   if (step.kind === "looking") {
     return IDLE;
   }
-  return step.kind === "asking" && step.code === null ? { ...step, picked: null } : step;
+  return step.kind === "asking" && (step.code === null || !step.answers)
+    ? { ...step, picked: null }
+    : step;
 }
+
+/** What one control changes. The rest stays as the last save left it. */
+type Change = Partial<PhonePageSettings>;
 
 interface Refusal {
   readonly by: "switch" | "form";
@@ -83,20 +93,33 @@ export function PhonePanel({
   const attempt = useRef(0);
   /** One save at a time: each starts from the settings the last one left. */
   const saving = useRef(false);
+  const saved = useRef<PhonePageSettings | null>(null);
+  /** What the person asked for during a save, to be saved after it. */
+  const waiting = useRef<{ change: Change; by: Refusal["by"] } | null>(null);
+  /** The latest pick, which a save that opens the page goes on with. */
+  const latestPick = useRef<PhoneAddress | null>(null);
   const shown = step.kind === "asking" && step.code !== null;
 
-  const receive = useCallback((asked: number, next: PhonePageStatus | null): void => {
-    if (next === null || asked !== attempt.current) {
-      return;
-    }
+  const take = useCallback((next: PhonePageStatus): void => {
+    saved.current = next.settings;
     setStatus(next);
-    // The host forgets a code once it is used, spent, or too old.
-    if (next.pairing_expires_at === null) {
-      setStep((current) =>
-        current.kind === "asking" && current.code !== null ? IDLE : current,
-      );
-    }
   }, []);
+
+  const receive = useCallback(
+    (asked: number, next: PhonePageStatus | null): void => {
+      if (next === null || asked !== attempt.current) {
+        return;
+      }
+      take(next);
+      // The host forgets a code once it is used, spent, or too old.
+      if (next.pairing_expires_at === null) {
+        setStep((current) =>
+          current.kind === "asking" && current.code !== null ? IDLE : current,
+        );
+      }
+    },
+    [take],
+  );
 
   useEffect(() => {
     const read = (): void => {
@@ -122,20 +145,23 @@ export function PhonePanel({
       setStep(
         addresses === null
           ? IDLE
-          : { kind: "asking", addresses, picked: null, code: null },
+          : { kind: "asking", addresses, picked: null, answers: false, code: null },
       );
     }
   };
 
   /** Saves, and answers the new status, or `null` after saying why it was not. */
   const store = async (
-    settings: PhonePageSettings,
+    change: Change,
     by: Refusal["by"],
   ): Promise<PhonePageStatus | null> => {
+    if (saved.current === null) {
+      return null;
+    }
     const mine = ++attempt.current;
     saving.current = true;
     setRefused(null);
-    const answer = await actions.save(settings).finally(() => {
+    const answer = await actions.save({ ...saved.current, ...change }).finally(() => {
       saving.current = false;
     });
     if (typeof answer === "string") {
@@ -146,47 +172,72 @@ export function PhonePanel({
       }
       return null;
     }
-    setStatus(answer);
+    take(answer);
     setSaves((count) => count + 1);
     return answer;
   };
 
-  const pick = async (
-    address: PhoneAddress,
-    settings: PhonePageSettings,
-  ): Promise<void> => {
-    if (step.kind !== "asking" || saving.current) {
+  /** Starts the save that waited for the last one, if there is one. */
+  const saveWaiting = (): boolean => {
+    const next = waiting.current;
+    waiting.current = null;
+    if (next !== null) {
+      launch(save(next.change, next.by));
+    }
+    return next !== null;
+  };
+
+  const pick = async (address: PhoneAddress): Promise<void> => {
+    if (step.kind !== "asking") {
       return;
     }
-    const opens = address.kind !== "own" && !settings.every_network;
+    latestPick.current = address;
+    const opens = address.kind !== "own" && saved.current?.every_network === false;
     // Opening the page to more networks withdraws a code still waiting.
-    setStep({ ...step, picked: address, code: opens ? null : step.code });
+    let code = opens ? null : step.code;
+    setStep({ ...step, picked: address, answers: false, code });
+    if (saving.current) {
+      return;
+    }
     if (opens) {
-      const opened = await store({ ...settings, every_network: true }, "switch");
-      if (opened?.state.kind !== "serving") {
+      const opened = await store({ every_network: true }, "switch");
+      if (saveWaiting() || opened?.state.kind !== "serving") {
         return;
       }
-    } else if (step.picked !== null) {
-      // The code says nothing about the address, so another pick keeps it.
-      return;
     }
     const mine = ++attempt.current;
-    const code = await actions.startPairing();
+    const answers = await actions.answers(latestPick.current.url);
+    if (mine !== attempt.current) {
+      return;
+    }
+    if (!answers) {
+      setStep({ kind: "silent" });
+      launch(actions.cancelPairing());
+      return;
+    }
+    // The code says nothing about the address, so another pick keeps it.
+    code ??= await actions.startPairing();
     if (mine === attempt.current) {
       setStep((current) =>
         current.kind !== "asking"
           ? current
-          : { ...current, code, picked: code === null ? null : current.picked },
+          : {
+              ...current,
+              answers,
+              code,
+              picked: code === null ? null : current.picked,
+            },
       );
     }
   };
 
-  const save = async (settings: PhonePageSettings, by: Refusal["by"]): Promise<void> => {
+  const save = async (change: Change, by: Refusal["by"]): Promise<void> => {
     if (saving.current) {
+      waiting.current = { change: { ...waiting.current?.change, ...change }, by };
       return;
     }
-    const answer = await store(settings, by);
-    if (answer === null) {
+    const answer = await store(change, by);
+    if (saveWaiting() || answer === null) {
       return;
     }
     attempt.current += 1;
@@ -206,7 +257,7 @@ export function PhonePanel({
   const keep = (answer: Promise<PhonePageStatus | null>): void => {
     launch(
       answer.then((next) => {
-        if (next !== null) setStatus(next);
+        if (next !== null) take(next);
       }),
     );
   };
@@ -231,7 +282,7 @@ export function PhonePanel({
                 checked={on}
                 label="Phone page"
                 onChange={(enabled) => {
-                  launch(save({ ...settings, enabled }, "switch"));
+                  launch(save({ enabled }, "switch"));
                 }}
               />
             }
@@ -256,7 +307,7 @@ export function PhonePanel({
             <Notice
               title="Quota could not open the page"
               onRetry={() => {
-                launch(save(settings, "switch"));
+                launch(save({}, "switch"));
               }}
             >
               {status.state.reason}
@@ -277,6 +328,16 @@ export function PhonePanel({
                 Pair a phone
               </button>
             </div>
+          ) : step.kind === "silent" ? (
+            <Notice
+              title="Quota does not answer at this address"
+              onRetry={() => {
+                launch(ask());
+              }}
+            >
+              This computer may have left that network. Try again to see its addresses
+              now.
+            </Notice>
           ) : step.addresses.length === 0 ? (
             <Notice
               title={
@@ -300,10 +361,10 @@ export function PhonePanel({
                 open={settings.every_network}
                 limited={limited}
                 onPick={(address) => {
-                  launch(pick(address, settings));
+                  launch(pick(address));
                 }}
               />
-              {step.picked === null || step.code === null ? null : (
+              {step.picked === null || step.code === null || !step.answers ? null : (
                 <PairingCode
                   address={step.picked}
                   code={step.code}

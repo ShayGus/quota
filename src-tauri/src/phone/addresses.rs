@@ -42,6 +42,11 @@ pub(super) struct Network {
     pub(super) address: Ipv4Addr,
 }
 
+/// The host and port of an address made by [`all`] for this computer itself.
+pub(super) fn authority(url: &str) -> &str {
+    url.trim_start_matches("http://").trim_end_matches('/')
+}
+
 /// Every address the page can be opened at, the simplest first. Picking one of
 /// this computer's own is what lets the page answer on every network.
 pub(super) async fn all(
@@ -65,7 +70,7 @@ pub(super) async fn all(
         url: format!("http://{host}:{}/", config.port),
     };
     let here = tailnet.computer().await;
-    networks
+    let mut found: Vec<_> = networks
         .iter()
         .map(|network| {
             direct(
@@ -82,8 +87,14 @@ pub(super) async fn all(
             here.address
                 .map(|ip| direct(PhoneAddressKind::TailscaleAddress, None, ip.to_string())),
         )
-        .chain(own)
-        .collect()
+        .collect();
+    // One a person typed that is this computer's own stays the computer's: a
+    // pick of it has to open the page to other networks.
+    let typed: Vec<_> = own
+        .filter(|typed| found.iter().all(|address| address.url != typed.url))
+        .collect();
+    found.extend(typed);
+    found
 }
 
 /// The private networks this computer is on now.

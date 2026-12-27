@@ -193,9 +193,14 @@ needs MagicDNS, which is on unless your network turned it off.
 **"This computer is not on a network."** Quota found no address a phone could open.
 Connect to Wi-Fi, a cable or Tailscale, then choose **Try again**.
 
-**"Quota does not answer at this address."** You opened the page by a name or number that
-is not this computer's own, or that it no longer has. Choose **Pair a phone** and scan the
-QR code, or enter the name under **Settings → Phone → Use another address or port**.
+**"Quota does not answer at this address", in Settings.** Quota tries an address before it
+shows a QR code for it. Your computer has probably left that network or disconnected from
+Tailscale since the addresses were listed. Choose **Try again** to list them anew.
+
+**"Quota does not answer at this address", on the phone.** You opened the page by a name
+or number that is not this computer's own, or that it no longer has. Choose **Pair a
+phone** and scan the QR code, or enter the name under **Settings → Phone → Use another
+address or port**.
 
 **"Quota shows this page to another Tailscale sign-in", or "The limit needs your own
 address."** An earlier version saved a limit to one Tailscale sign-in. Quota can check it
@@ -211,9 +216,10 @@ new one.
 a private window or a browser that clears cookies forgets it.
 
 **"Your computer is not answering."** The computer is off or asleep, Quota is not running,
-or the phone is on another network. At an `https://` address of your own, the page shown
-is the last one the phone received. At every other address the phone keeps none, and its
-browser says it cannot open the page.
+or the phone is on another network. The page shows the last readings the phone received,
+with their age. Leave it open to keep them: opened again while the computer does not
+answer, it shows them only at an `https://` address of your own. At every other address
+the browser says it cannot open the page.
 
 **"Another program is using port 47823."** The number is the port the page had. Choose
 another under **Settings → Phone → Use another address or port**, then scan the new QR

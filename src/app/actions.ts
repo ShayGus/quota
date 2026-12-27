@@ -268,6 +268,9 @@ export const actions = {
     remove: (phoneId: string) => reportAsync(commands.removePhone(phoneId)),
     removeLimit: () => reportAsync(commands.removePhoneLoginLimit()),
     addresses: () => reportAsync(commands.phoneAddresses()),
+    /** Whether the page answers at one of those addresses now. */
+    answers: async (url: string) =>
+      (await reportAsync(commands.phoneAddressAnswers(url))) === true,
   },
   /** Token counts, which logs are counted, and the keys some accounts need. */
   tokens: {

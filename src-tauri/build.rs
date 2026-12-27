@@ -55,6 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "remove_phone",
         "remove_phone_login_limit",
         "phone_addresses",
+        "phone_address_answers",
         "get_token_usage",
         "get_token_settings",
         "save_token_logs",

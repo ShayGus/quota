@@ -39,8 +39,8 @@ function nameOf(address: PhoneAddress, all: readonly PhoneAddress[]): string {
 
 /**
  * The question the QR code answers: where the phone will open the page. It also
- * says what the answer does to who can reach the page, which is not what a list
- * of networks suggests.
+ * says what the answer does to who can reach the page: the first one opens it,
+ * and none of them limits it, which a list of networks could suggest.
  */
 export function AddressChoice({
   addresses,
@@ -51,7 +51,7 @@ export function AddressChoice({
 }: {
   readonly addresses: readonly PhoneAddress[];
   readonly picked: PhoneAddress | null;
-  /** Whether the page already answers on every network. */
+  /** Whether a pick has already opened the page to other networks. */
   readonly open: boolean;
   /** Whether a saved limit admits one Tailscale account alone. */
   readonly limited: boolean;
@@ -63,9 +63,8 @@ export function AddressChoice({
       {addresses.every(({ kind }) => kind === "own") ? null : (
         <p>
           {open
-            ? "The page answers on every network this computer is on."
-            : "Pick one of this computer's addresses and the page answers on every network this computer is on."}{" "}
-          Your pick only sets the address in the QR code.
+            ? "The page answers on every private network this computer is on, and on Tailscale. Your pick only sets the address in the QR code."
+            : "Only this computer can open the page now. Picking one of its addresses opens the page to every private network it is on, and to Tailscale. The QR code holds the address you pick."}
         </p>
       )}
       {addresses.map((address) => (

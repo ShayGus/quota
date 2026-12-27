@@ -5,8 +5,9 @@
  * The screens' look is tested in `tests/ui`. Here a phone is a picture of the
  * settings window, read as its camera would, and the requests its browser then
  * sends to the address in that picture. Tailscale is a stand-in; see
- * `tailscale.ts`. The networks are those of the computer that runs this, and
- * the page is open on them while a journey runs.
+ * `tailscale.ts`. The page is open on every network while a journey runs, so
+ * these run only where the networks are made up or the computer is thrown away
+ * afterwards (`tools/e2e/run.mjs`).
  *
  * Intent: the request behind this change. The person picks where the phone
  * opens the page, the QR code holds that with the port, and the page answers on
@@ -16,7 +17,6 @@
  */
 import { execFileSync } from "node:child_process";
 import { request } from "node:http";
-import { connect } from "node:net";
 import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -51,6 +51,9 @@ const SAVE = '//button[normalize-space(.)="Save"]';
 /** WebDriver's codes for the End and Backspace keys. */
 const END = "\uE010";
 const BACKSPACE = "\uE003";
+
+/** Whose networks these are; unset on a computer someone uses. */
+const NETWORKS = process.env["QUOTA_TEST_NETWORKS"];
 
 let world: Sandbox;
 let tailscale: StandIn;
@@ -160,24 +163,23 @@ function privateAddresses(): string[] {
     .filter((address) => /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address));
 }
 
-/** Which of this computer's private addresses take a connection at `port`. */
-async function openAt(port: number): Promise<string[]> {
-  const answers = await Promise.all(
-    privateAddresses().map(
-      (address) =>
-        new Promise<string | null>((resolve) => {
-          const socket = connect({ host: address, port });
-          socket.once("connect", () => {
-            socket.destroy();
-            resolve(address);
-          });
-          socket.once("error", () => {
-            resolve(null);
-          });
-        }),
-    ),
-  );
-  return answers.filter((address) => address !== null);
+/** The private addresses of this computer at which the page is shown at `port`. */
+async function shownAt(port: number): Promise<string[]> {
+  const shown: string[] = [];
+  for (const address of privateAddresses()) {
+    const reply = await ask(`http://${address}:${String(port)}/`, "/").catch(
+      (error: unknown) => {
+        // Nothing listens there. Any other failure is a fault of its own.
+        if (String(error).includes("ECONNREFUSED")) return null;
+        throw error;
+      },
+    );
+    if (reply !== null) {
+      expect(reply.status).toBe(200);
+      shown.push(address);
+    }
+  }
+  return shown;
 }
 
 /** Picks an address by its name, then reads the picture and the code. */
@@ -222,7 +224,7 @@ function setUpEarlier(login: string | null): number {
   return Number(port);
 }
 
-describe("setting up a phone", () => {
+describe.skipIf(NETWORKS === undefined)("setting up a phone", () => {
   it("opens the local network address with one scan and the code, until removed", async () => {
     let app = await start();
     const off = await waitFor("the switch", () =>
@@ -236,15 +238,17 @@ describe("setting up a phone", () => {
     const [first] = privateAddresses();
     if (first === undefined) throw new Error("this journey needs a private network");
     expect(listed.map((match) => match[1]).sort()).toEqual(privateAddresses().sort());
+    // One to pick and one to leave.
+    if (NETWORKS === "made-up") expect(privateAddresses()).toHaveLength(2);
     const port = Number(listed[0]?.[2]);
     // On, and asked: still for this computer alone.
-    expect(await openAt(port)).toEqual([]);
+    expect(await shownAt(port)).toEqual([]);
 
     const { address, code } = await scan(app, first);
     await world.screenshot(app.session, "phone-code");
     expect(address).toBe(`http://${first}:${String(port)}/`);
     // The pick is the phone's address, not a limit to one network.
-    expect(await openAt(port)).toEqual(privateAddresses());
+    expect(await shownAt(port)).toEqual(privateAddresses());
 
     // The page's own files need no pairing; everything about accounts does.
     expect((await ask(address, "/")).status).toBe(200);
@@ -309,10 +313,11 @@ describe("setting up a phone", () => {
     await world.screenshot(app.session, "phone-tailscale");
     expect(byName).toBe(byNumber.address.replace(COMPUTER.number, COMPUTER.name));
 
-    // The stand-in's network is not there to connect to, so its name is asked
-    // for over loopback. Nothing here shows that either address is reachable.
+    // Only Tailscale could look the name up. Nothing here shows that another
+    // device reaches either address.
     const body = typed(byNumber.code);
-    const through = "127.0.0.1";
+    const through = COMPUTER.number;
+    expect((await ask(byNumber.address, "/")).status).toBe(200);
     const paired = await ask(byName, "/api/pair", {}, body, through);
     expect(paired.status).toBe(200);
     const phone = { Cookie: paired.cookie ?? "" };
@@ -356,7 +361,7 @@ describe("setting up a phone", () => {
     expect(paired.status).toBe(200);
     const phone = { ...you, Cookie: paired.cookie ?? "" };
     expect((await ask(page, "/api/snapshot", phone)).status).toBe(200);
-    expect(await openAt(port)).toEqual([]);
+    expect(await shownAt(port)).toEqual([]);
 
     await click(app, '//button[normalize-space(.)="Remove limit"]');
     await click(app, '//dialog//button[normalize-space(.)="Remove"]');
@@ -364,7 +369,7 @@ describe("setting up a phone", () => {
       (await ask(page, "/api/snapshot", other)).status === 401 ? true : null,
     );
     // That lets other accounts in, and no other network.
-    expect(await openAt(port)).toEqual([]);
+    expect(await shownAt(port)).toEqual([]);
     await app.stop();
   });
 
@@ -379,18 +384,18 @@ describe("setting up a phone", () => {
 
     app = await start();
     expect((await ask(page, "/", served)).status).toBe(200);
-    expect(await openAt(port)).toEqual([]);
+    expect(await shownAt(port)).toEqual([]);
     // A save of something else restarts the page, and opens nothing.
     await click(app, OTHER_ADDRESS);
     await click(app, SAVE);
     await shows(app, "Where will your phone open the page?");
     expect((await ask(page, "/", served)).status).toBe(200);
-    expect(await openAt(port)).toEqual([]);
+    expect(await shownAt(port)).toEqual([]);
 
     const [first = ""] = privateAddresses();
     const { address } = await scan(app, first);
     expect(address).toBe(`http://${first}:${String(port)}/`);
-    expect(await openAt(port)).toEqual(privateAddresses());
+    expect(await shownAt(port)).toEqual(privateAddresses());
     // The way in it had still works.
     expect((await ask(page, "/", served)).status).toBe(200);
     await app.stop();

@@ -3,7 +3,7 @@
  * see: a sign-in limit an earlier version saved, and an address or a port of
  * the person's own.
  */
-import { useId, useState, type JSX } from "react";
+import { useEffect, useId, useRef, useState, type JSX } from "react";
 
 import type { PhonePageSettings } from "../../../generated/bindings";
 import { Dialog } from "../../../shared/ui/Dialog";
@@ -67,7 +67,7 @@ export function OtherAddress({
 }: {
   readonly settings: PhonePageSettings;
   readonly problem: string | null;
-  readonly onSave: (settings: PhonePageSettings) => void;
+  readonly onSave: (typed: Pick<PhonePageSettings, "port" | "host_names">) => void;
 }): JSX.Element {
   const id = useId();
   const [address, setAddress] = useState(settings.host_names.join(", "));
@@ -76,6 +76,13 @@ export function OtherAddress({
   const shownProblem = portRefused
     ? `Use a port from ${String(PORTS.lowest)} to ${String(PORTS.highest)}.`
     : problem;
+  const save = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // The words push the button down, past the edge of a window of usual height.
+    if (shownProblem !== null) {
+      save.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [shownProblem]);
   return (
     <details className="phone-other">
       <summary>Use another address or port</summary>
@@ -89,9 +96,7 @@ export function OtherAddress({
           setPortRefused(!usable);
           if (usable) {
             onSave({
-              enabled: true,
               port: typed,
-              every_network: settings.every_network,
               host_names: address.split(/[\s,]+/).filter((name) => name !== ""),
             });
           }
@@ -132,7 +137,7 @@ export function OtherAddress({
             {shownProblem}
           </p>
         )}
-        <button type="submit" className="button">
+        <button type="submit" className="button" ref={save}>
           Save
         </button>
       </form>

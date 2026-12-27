@@ -101,16 +101,18 @@ impl Fixture {
         }
     }
 
+    /// A page that answers on this computer alone, so that running these tests
+    /// opens no port to the networks of whoever runs them.
     pub(super) async fn serving(tailscale_login: Option<&str>) -> Self {
         let mut fixture = Self::stopped().await;
-        let listener = server::listen(0, true).await.unwrap();
+        let listener = server::listen(0, false).unwrap();
         fixture.port = listener.local_addr().unwrap().port();
         let config = PhonePageConfig {
             enabled: true,
             port: fixture.port,
             host_names: vec![HOST.to_owned()],
             tailscale_login: tailscale_login.map(str::to_owned),
-            every_network: true,
+            every_network: false,
         };
         let mut running = fixture.service.running.lock().await;
         running.server = Some(fixture.service.start(listener, config.clone()));

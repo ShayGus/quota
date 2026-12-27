@@ -90,6 +90,12 @@ jobs:
       - name: Test
         run: cargo test --workspace --locked
 
+      # The runner's system keeps programs from making a network of their own.
+      - name: Phone page on made-up networks
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          ../tools/made-up-networks.sh cargo test --locked --offline -p quota-desktop --lib phone::reach_tests -- --ignored
+
       - name: Documentation
         run: cargo doc --workspace --no-deps --locked
         env:
@@ -316,10 +322,15 @@ jobs:
       - name: Build the debug applications
         run: bun run build:e2e
 
-      # `xvfb-run -a` picks a free display number. Every journey makes its own
-      # private session bus and throwaway HOME, so nothing here needs a desktop.
+      # `test:e2e` runs on made-up networks, which the runner's system forbids
+      # until told otherwise.
+      - name: Allow made-up networks
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      # It starts a virtual display. Every journey makes its own private session
+      # bus and throwaway HOME, so nothing here needs a desktop.
       - name: Real-app tests
-        run: xvfb-run -a bun run test:e2e
+        run: bun run test:e2e
 
       # actions/upload-artifact v7.0.1. Logs include the application's own
       # output, which is what explains a failed start.
@@ -394,8 +405,12 @@ jobs:
         run: cargo test --locked -p quota-desktop --lib --test browser_launch -- --show-output
         working-directory: src-tauri
 
+      # Windows cannot make up networks. The phone page answers on this runner's
+      # own, which holds nothing and is thrown away after the job.
       - name: Real-app tests
         run: bun run test:e2e
+        env:
+          QUOTA_TEST_NETWORKS: disposable
 
       # actions/upload-artifact v7.0.1. Keep Windows logs and screenshots too.
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a

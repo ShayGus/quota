@@ -9,6 +9,12 @@ import { spawnSync } from "node:child_process";
 
 const RUST = "src-tauri";
 
+const ON_MADE_UP_NETWORKS = [
+  "../tools/made-up-networks.sh",
+  ...["cargo", "test", "--locked", "--offline", "-p", "quota-desktop", "--lib"],
+  ...["phone::reach_tests", "--", "--ignored"],
+];
+
 const STEPS = [
   ["Rust format", RUST, "cargo", ["fmt", "--all", "--", "--check"]],
   [
@@ -18,6 +24,11 @@ const STEPS = [
     ["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
   ],
   ["Rust tests", RUST, "cargo", ["test", "--workspace", "--locked"]],
+  // It opens a port on every network, so it gets made-up ones. Only Linux has
+  // those (tools/made-up-networks.sh).
+  ...(process.platform === "linux"
+    ? [["Phone page on made-up networks", RUST, "sh", ON_MADE_UP_NETWORKS]]
+    : []),
   [
     "Rust documentation",
     RUST,

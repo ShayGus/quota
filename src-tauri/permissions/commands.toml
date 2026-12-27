@@ -107,6 +107,9 @@ description = "End the Tailscale sign-in limit an earlier version saved."
 [allow-phone-addresses]
 description = "Read the addresses a phone could open the page at."
 
+[allow-phone-address-answers]
+description = "Check that the phone page answers at one of those addresses."
+
 [allow-get-token-usage]
 description = "Read the token counts kept on this computer."
 

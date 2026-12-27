@@ -19,8 +19,11 @@ const PROGRAM =
   process.env["QUOTA_E2E_TAILSCALE_STAND_IN"] ??
   join("src-tauri", "target", "e2e", `tailscale-stand-in${EXE}`);
 
-/** What this computer is called on the stand-in's network. */
-export const COMPUTER = { name: "my-computer.example.ts.net", number: "100.101.102.103" };
+/**
+ * What this computer is called on the stand-in's network. The number is one
+ * every Linux and Windows computer has to itself, so the page can answer there.
+ */
+export const COMPUTER = { name: "my-computer.example.ts.net", number: "127.77.0.1" };
 
 export class StandIn {
   private readonly folder: string;

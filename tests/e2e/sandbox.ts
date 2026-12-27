@@ -127,7 +127,7 @@ export class Sandbox {
       const display = process.env["DISPLAY"];
       if (display === undefined || display === "") {
         throw new Error(
-          "no DISPLAY: run the real-app suite under a display, for example `xvfb-run -a bun run test:e2e`",
+          "no DISPLAY: run the real-app suite with `bun run test:e2e`, which starts one",
         );
       }
       this.env = {

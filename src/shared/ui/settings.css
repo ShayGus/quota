@@ -650,6 +650,7 @@
 .phone-other .button {
   display: block;
   margin-top: 16px;
+  scroll-margin-bottom: 16px;
 }
 
 .phone-problem {

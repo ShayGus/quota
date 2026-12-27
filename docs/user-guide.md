@@ -414,9 +414,10 @@ page, and changes nothing. It is off until you turn it on.
 
 The QR code holds the address you picked, with its port, such as
 `http://192.168.1.20:47823`. It does not limit who can reach the page: once you have
-picked one of your computer's addresses, the page answers at all of them, on every network
-the computer is on. Before that, only the computer itself can open it. To use a second
-address on the same phone, pair it there too.
+picked one of your computer's addresses, the page answers at all of them, on every private
+network the computer is on and on Tailscale. It never answers at a public address. Before
+that, only the computer itself can open it. To use a second address on the same phone,
+pair it there too.
 
 Add the page to your phone's home screen to open it like an app. Some phones keep that
 copy apart from the browser, so it may ask for a code of its own.
@@ -449,8 +450,9 @@ workspaces, credentials or file locations. With **Hide account names** on it is 
 "Account 1", "Account 2" instead of nicknames, and a nickname that holds an `@` is always
 replaced.
 
-**When the computer is off or asleep**, the page does not open. At an `https://` address
-of your own, the phone shows the last page it received instead, and says how old it is.
+**When the computer is off or asleep**, a page left open on your phone keeps its last
+readings and says how old they are. Opening it again works only at an `https://` address
+of your own, where the phone keeps the last page. At every other address it does not open.
 
 **To stop**, choose **Remove** beside a phone, or turn **Phone page** off. At an
 `https://` address, a removed phone deletes the page it kept when it next reaches your
@@ -641,7 +643,8 @@ Alerts are not repeated within the same quota window.
 - **Phone page** serves a read-only page to the phones you pair. Off by default.
 - **Pair a phone** asks which address your phone will open, then shows it as a QR code
   beside a one-time code. Picking one of your computer's addresses lets the page answer on
-  every network your computer is on. **Remove** ends one phone's access.
+  every private network your computer is on, and on Tailscale. **Remove** ends one phone's
+  access.
 - **Use another address or port** holds an address Quota cannot find itself, for a VPN or
   proxy of your own, and the port the page uses. Separate several addresses with commas.
 - **Remove limit** appears only when an earlier version saved a Tailscale sign-in limit.
@@ -712,8 +715,8 @@ Quota has no server in the cloud and no account of its own, and collects nothing
 - **What it contacts**: only the providers you add, to read your remaining allowance, the
   same way their own apps do; and GitHub, to check for updates.
 - **What it shows elsewhere**: nothing, unless you turn on the
-  [phone page](#on-your-phone). It then answers on the networks your computer is on, and
-  shows your accounts only to the phones you pair.
+  [phone page](#on-your-phone). It then answers on your computer's private networks and
+  Tailscale, and shows your accounts only to the phones you pair.
 - **What it reads**: the sign-in files of Codex, Claude Code, Cursor and the provider CLIs
   you choose to use, read-only. It never changes or refreshes them, and disconnecting an
   account does not sign you out of those tools.

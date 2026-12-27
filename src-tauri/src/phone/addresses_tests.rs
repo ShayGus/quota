@@ -33,6 +33,8 @@ async fn every_private_network_is_listed_and_named_the_busy_one_first() {
         host_names: vec![
             "http://desk.example.com".to_owned(),
             "quota.example.com".to_owned(),
+            // The computer's own, typed. It is listed once, as the computer's.
+            "http://192.168.1.20:47823".to_owned(),
         ],
         tailscale_login: None,
         every_network: false,

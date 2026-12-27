@@ -6,7 +6,8 @@
  * Intent: the request behind this change. Quota asks where the phone will open
  * the page: the local network address, the Tailscale name or the Tailscale
  * address, each with its port. From its review: it asks before the page answers
- * on every network, and a refused save leaves the controls usable. The host's side
+ * on every network, shows no QR code for an address that does not answer, does
+ * what the switch was last told, and stays usable after a refused save. The host's side
  * is tested in `src-tauri/src/phone` and `tests/e2e/phone.e2e.ts`.
  */
 import type { PhonePageStatus } from "../../src/generated/bindings";
@@ -58,7 +59,7 @@ test.describe("the phone settings", () => {
     const asked = { enabled: true, port: 47_823, host_names: [] };
     expect(await saved()).toEqual([{ settings: { ...asked, every_network: false } }]);
     await expect(
-      page.getByText("the page answers on every network this computer is on"),
+      page.getByText("Only this computer can open the page now."),
     ).toBeVisible();
     await host.screenshot("settings-phone-where");
 
@@ -76,6 +77,9 @@ test.describe("the phone settings", () => {
       // The picture holds the address and nothing else: not the code.
       expect(qrTextIn(await page.screenshot())).toBe(address.url);
     }
+    await expect(page.getByText("Only this computer can open the page now.")).toHaveCount(
+      0,
+    );
     // Opened once, at the first pick.
     expect(await saved()).toEqual([
       { settings: { ...asked, every_network: false } },
@@ -157,6 +161,66 @@ test.describe("the phone settings", () => {
     await expect(page.getByRole("group", { name: QUESTION })).toBeVisible();
   });
 
+  test("turning the page off while a pick opens it leaves it off, with nothing to scan", async ({
+    open,
+  }) => {
+    const host = await open(
+      scenario("settings", { hold: ["save_phone_page"] }),
+      PHONE_PANEL,
+    );
+    const { page } = host;
+    const saves = async (): Promise<number> =>
+      (await host.callsTo("save_phone_page")).length;
+    const toggle = page.getByRole("switch", { name: "Phone page" });
+    await toggle.click();
+    await expect.poll(saves).toBe(1);
+    await host.release("save_phone_page");
+    await page.getByRole("radio", { name: "Local network" }).click();
+    await expect.poll(saves).toBe(2);
+
+    await toggle.click();
+    await host.release("save_phone_page");
+    await expect.poll(saves).toBe(3);
+    await host.release("save_phone_page");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("group", { name: QUESTION })).toHaveCount(0);
+    expect((await host.callsTo("save_phone_page")).at(-1)?.args).toMatchObject({
+      // The pick is kept, so that turning the page on again does not ask twice.
+      settings: { enabled: false, every_network: true },
+    });
+    expect(await host.callsTo("start_phone_pairing")).toHaveLength(0);
+  });
+
+  test("an address the page does not answer at gets no QR code and a way on", async ({
+    open,
+  }) => {
+    const host = await open(
+      scenario("settings", {
+        phonePage: pageOn(),
+        phoneAddresses: [[LOCAL, NAME], [NAME]],
+        phoneSilentAt: [LOCAL.url],
+      }),
+      PHONE_PANEL,
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await page.getByRole("radio", { name: "Tailscale name" }).click();
+    await expect(page.getByLabel("Pairing code")).toBeVisible();
+    // The code on screen would work, and this address would not.
+    await page.getByRole("radio", { name: "Local network" }).click();
+    await expect(page.getByText("Quota does not answer at this address")).toBeVisible();
+    await expect(page.getByRole("img", { name: /^QR code/ })).toHaveCount(0);
+    await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+    expect(await host.callsTo("cancel_phone_pairing")).toHaveLength(1);
+    await host.screenshot("settings-phone-silent");
+
+    await page.getByRole("button", { name: "Try again" }).click();
+    await page.getByRole("radio", { name: "Tailscale name" }).click();
+    await expect(
+      page.getByRole("img", { name: `QR code for ${NAME.url}` }),
+    ).toBeVisible();
+  });
+
   test("a computer on no network says so, and trying again finds one", async ({
     open,
   }) => {
@@ -180,6 +244,7 @@ test.describe("the phone settings", () => {
     );
     await expect(host.page.getByText(reason)).toBeVisible();
     await expect(host.page.getByRole("button", { name: "Pair a phone" })).toHaveCount(0);
+    await host.screenshot("settings-phone-failed");
   });
 
   test("a saved sign-in limit is one row, hidden with the names, and only removed", async ({
@@ -348,6 +413,8 @@ test.describe("the phone settings", () => {
       await port.fill(wrong);
       await save.click();
       await expect(page.getByRole("alert")).toHaveText("Use a port from 1024 to 65535.");
+      await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+      await expect(save).toBeInViewport({ ratio: 1 });
     }
     await host.screenshot("settings-phone-port");
     expect(await host.callsTo("save_phone_page")).toHaveLength(0);

@@ -3,9 +3,11 @@
 //! Intent, from the request behind this change: the page answers on every
 //! network this computer is on once the person has picked one of its addresses,
 //! and answers to no name but its own. From its review: a page an earlier
-//! version left on stays on this computer until then. Kept from the plan before
-//! it: a taken port does not stop a first setup, and a saved sign-in limit
-//! stays in force until it is removed.
+//! version left on stays on this computer until then, a public address of the
+//! computer never answers, a port another program has on one network is taken,
+//! and a QR code holds an address that answers. Kept from the plan before it: a
+//! taken port does not stop a first setup, and a saved sign-in limit stays in
+//! force until it is removed.
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -13,7 +15,7 @@ use std::sync::Arc;
 use chrono::Duration;
 use quota_contracts::{PhoneAddressKind, PhonePageState};
 use quota_core::ports::StoredPhone;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 
 use super::addresses::{Tailnet, networks};
 use super::server::Ends;
@@ -23,10 +25,13 @@ use super::{http, server};
 const COMPUTER: &str = "my-computer.example.ts.net";
 const HERE: [u8; 4] = [192, 168, 1, 20];
 
-/// The fixture's server, on a computer Tailscale calls [`COMPUTER`].
+/// What the fixture's page answers once every network may ask, on a computer
+/// Tailscale calls [`COMPUTER`]. It has no listener.
 async fn site(fixture: &Fixture) -> server::Site {
+    let mut config = fixture.service.running.lock().await.config.clone();
+    config.every_network = true;
     server::Site {
-        config: fixture.service.running.lock().await.config.clone(),
+        config,
         repository: fixture.service.repository.clone(),
         source: Arc::new(EmptyOverview),
         clock: Arc::new(fixture.clock.clone()),
@@ -45,22 +50,13 @@ async fn ask(site: &server::Site, sent: &str, visitor: [u8; 4], here: [u8; 4]) -
     site.answer(&request, ends).await
 }
 
-/// An address only a listener on every network answers at. Linux and Windows
-/// have the whole 127 block, for a computer on no network.
-fn beyond_this_computer() -> Ipv4Addr {
-    networks()
-        .first()
-        .map_or(Ipv4Addr::new(127, 0, 0, 2), |network| network.address)
-}
-
 #[tokio::test]
+#[ignore = "opens a port on every network; tools/made-up-networks.sh gives it made-up ones"]
 async fn a_page_left_on_stays_on_this_computer_until_an_address_is_picked() {
     let fixture = Fixture::serving(None).await;
     let mut settings = fixture.service.status().await.unwrap().settings;
-    // As an earlier version leaves it.
-    settings.every_network = false;
+    let elsewhere = (networks().first().unwrap().address, fixture.port);
     fixture.service.save(settings.clone()).await.unwrap();
-    let elsewhere = (beyond_this_computer(), fixture.port);
     let host = format!("Host: {HOST}");
 
     fixture.service.restore().await;
@@ -104,6 +100,74 @@ async fn it_answers_to_its_own_addresses_and_to_no_other() {
         let answer = ask(&site, &sent, [127, 0, 0, 1], HERE).await;
         assert_eq!(answer.status(), status, "{host}");
     }
+}
+
+#[tokio::test]
+async fn it_never_answers_at_a_public_address_of_this_computer() {
+    let fixture = Fixture::serving(None).await;
+    let site = site(&fixture).await;
+    for (here, status) in [
+        ([10, 8, 0, 2], 200),
+        ([172, 31, 0, 2], 200),
+        // The first and last numbers Tailscale can give, and their neighbours.
+        ([100, 64, 0, 0], 200),
+        ([100, 127, 255, 255], 200),
+        ([100, 63, 255, 255], 421),
+        ([100, 128, 0, 0], 421),
+        ([203, 0, 113, 5], 421),
+    ] {
+        let number = Ipv4Addr::from(here).to_string();
+        // Not even when it is asked for by the name the person typed.
+        for host in [number.as_str(), HOST] {
+            let sent = format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n");
+            let answer = ask(&site, &sent, [198, 51, 100, 7], here).await;
+            assert_eq!(answer.status(), status, "{host} at {number}");
+        }
+    }
+}
+
+/// Windows would otherwise open every network beside the other program, which
+/// would keep the visitors of the one it has. Linux and Windows have the whole
+/// 127 block, so this has an address beyond the usual one on any computer.
+#[cfg(any(windows, target_os = "linux"))]
+#[tokio::test]
+async fn a_port_another_program_has_on_one_network_is_taken() {
+    let addresses = networks().into_iter().map(|network| network.address);
+    for address in addresses.chain([Ipv4Addr::new(127, 0, 0, 2)]) {
+        // Bound and never listening, so nobody can reach it.
+        let other = TcpSocket::new_v4().unwrap();
+        other.bind((address, 0).into()).unwrap();
+        let port = other.local_addr().unwrap().port();
+        assert!(!server::is_unused(port), "{address}");
+        let refused = server::listen(port, true).unwrap_err();
+        assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse, "{address}");
+        drop(other);
+        assert!(server::is_unused(port), "{address}");
+    }
+}
+
+#[tokio::test]
+async fn an_address_counts_as_answering_only_when_this_page_answers_there() {
+    let fixture = Fixture::serving(None).await;
+    let at = format!("127.0.0.1:{}", fixture.port);
+    assert!(server::answers(&at, HOST).await);
+    // Reached, and refused as not its own.
+    assert!(!server::answers(&at, "192.168.1.20:47823").await);
+    let closed = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let gone = closed.local_addr().unwrap().to_string();
+    drop(closed);
+    assert!(!server::answers(&gone, HOST).await);
+
+    // One this computer had when it was listed, and has no longer.
+    let left = format!("http://203.0.113.5:{}/", fixture.port);
+    assert!(!fixture.service.answers_at(&left).await);
+    // Only a proxy of the person's own knows whether this one answers.
+    assert!(
+        fixture
+            .service
+            .answers_at(&format!("https://{HOST}/"))
+            .await
+    );
 }
 
 #[tokio::test]

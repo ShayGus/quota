@@ -71,6 +71,7 @@ function settingsActions(): SettingsActions {
       remove: vi.fn(() => Promise.resolve(null)),
       removeLimit: vi.fn(() => Promise.resolve(null)),
       addresses: vi.fn(() => Promise.resolve([])),
+      answers: vi.fn(() => Promise.resolve(true)),
     },
     exportDiagnostics: vi.fn(() =>
       Promise.resolve("/data/diagnostics/quota-diagnostics-settings.json"),

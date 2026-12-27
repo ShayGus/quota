@@ -2,7 +2,8 @@
 //!
 //! It is off until the person turns it on, and then answers on this computer
 //! alone, as an earlier version always did. Picking one of the computer's
-//! addresses for a phone lets it answer on every network the computer is on.
+//! addresses for a phone lets it answer on every private network the computer is
+//! on, and on Tailscale. It never answers at a public address.
 //! Quota owns its lock. No route changes anything but the list of paired
 //! phones.
 
@@ -19,8 +20,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use quota_contracts::{
-    CommandError, PairedPhone, PhoneAddress, PhonePage, PhonePageSettings, PhonePageState,
-    PhonePageStatus, PhonePairingCode,
+    CommandError, PairedPhone, PhoneAddress, PhoneAddressKind, PhonePage, PhonePageSettings,
+    PhonePageState, PhonePageStatus, PhonePairingCode,
 };
 use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError};
@@ -167,6 +168,31 @@ impl PhonePageService {
         addresses::all(&addresses::networks(), &self.tailnet, &config).await
     }
 
+    /// Whether the page answers at `url`, one of [`Self::addresses`], now. An
+    /// address the person typed leads through a proxy of theirs, so nothing
+    /// here can tell.
+    pub async fn answers_at(&self, url: &str) -> bool {
+        let listed = self.addresses().await;
+        let Some(picked) = listed.iter().find(|address| address.url == url) else {
+            return false;
+        };
+        // The number the name stands for. This computer may not look Tailscale's
+        // names up itself, and a phone still can.
+        let number = match picked.kind {
+            PhoneAddressKind::Own => return true,
+            PhoneAddressKind::TailscaleName => listed
+                .iter()
+                .find(|address| address.kind == PhoneAddressKind::TailscaleAddress),
+            PhoneAddressKind::LocalNetwork | PhoneAddressKind::TailscaleAddress => Some(picked),
+        };
+        match number {
+            Some(number) => {
+                server::answers(addresses::authority(&number.url), addresses::authority(url)).await
+            }
+            None => false,
+        }
+    }
+
     /// Issues a one-time code, replacing any code still waiting.
     ///
     /// # Errors
@@ -239,7 +265,7 @@ impl PhonePageService {
             .map_err(|error| persistence(&error))?;
         for port in settings::ports(config, !phones.is_empty()) {
             if server::is_unused(port)
-                && let Ok(listener) = server::listen(port, config.every_network).await
+                && let Ok(listener) = server::listen(port, config.every_network)
             {
                 return Ok(Some(listener));
             }
@@ -279,12 +305,12 @@ impl PhonePageService {
         self.pairing.lock().await.cancel();
         running.state = PhonePageState::Off;
         if config.enabled {
-            running.state = self.open(&mut running.server, &config, held).await;
+            running.state = self.open(&mut running.server, &config, held);
         }
         running.config = config;
     }
 
-    async fn open(
+    fn open(
         &self,
         server: &mut Option<JoinHandle<()>>,
         config: &PhonePageConfig,
@@ -293,7 +319,7 @@ impl PhonePageService {
         // A port let go and opened again could be another program's by then.
         let listener = match held {
             Some(held) => Ok(held),
-            None => server::listen(config.port, config.every_network).await,
+            None => server::listen(config.port, config.every_network),
         };
         match listener {
             Ok(listener) => {

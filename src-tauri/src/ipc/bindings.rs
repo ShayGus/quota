@@ -67,6 +67,7 @@ pub fn registry() -> Builder<tauri::Wry> {
             commands_phone::remove_phone,
             commands_phone::remove_phone_login_limit,
             commands_phone::phone_addresses,
+            commands_phone::phone_address_answers,
             commands_tokens::get_token_usage,
             commands_tokens::get_token_settings,
             commands_tokens::save_token_logs,

@@ -489,6 +489,7 @@ export function scenario(
     readonly refuse?: FakeConfig["refuse"];
     readonly phonePage?: FakeConfig["phonePage"];
     readonly phoneAddresses?: FakeConfig["phoneAddresses"];
+    readonly phoneSilentAt?: FakeConfig["phoneSilentAt"];
     readonly hold?: FakeConfig["hold"];
     readonly tokenReadings?: FakeConfig["tokenReadings"];
     readonly tokenSettings?: FakeConfig["tokenSettings"];
@@ -507,6 +508,7 @@ export function scenario(
     refuse: options.refuse ?? {},
     ...(options.phonePage === undefined ? {} : { phonePage: options.phonePage }),
     phoneAddresses: options.phoneAddresses ?? [PHONE_ADDRESSES],
+    phoneSilentAt: options.phoneSilentAt ?? [],
     hold: options.hold ?? [],
     ...(options.tokenReadings === undefined
       ? {}

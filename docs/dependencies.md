@@ -97,6 +97,11 @@ addresses with their connections' names, which the standard library cannot do an
 needs unsafe code on every system. It brings no other new package: `libc` and
 `windows-sys` 0.61 were already resolved. It is MIT or BSD-3-Clause.
 
+`socket2` 0.6.7 was named the same day, for Windows only, to take the phone page's port
+exclusively, which neither the standard library nor Tokio can ask for. Tokio already
+brought `socket2` 0.6.5; the option is new in 0.6.7, which needs `libc` 0.2.192. No
+package entered the graph. It is MIT or Apache-2.0.
+
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the
 crate version.

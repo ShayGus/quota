@@ -85,6 +85,8 @@ export interface FakeConfig {
    * added to them.
    */
   readonly phoneAddresses?: readonly (readonly PhoneAddress[])[];
+  /** Addresses of that list the page does not answer at. */
+  readonly phoneSilentAt?: readonly string[];
   /** Commands whose answers wait until `release`, by wire name. */
   readonly hold?: readonly string[];
   /** Every token count kept; none unless a test says otherwise. */
@@ -563,6 +565,8 @@ export function installFakeBackend(config: FakeConfig): void {
       }
       case "phone_addresses":
         return lookForAddresses();
+      case "phone_address_answers":
+        return !(config.phoneSilentAt ?? []).includes(args?.url as string);
       case "start_phone_pairing": {
         const expiresAt = new Date(Date.now() + 600_000).toISOString();
         phonePage = { ...phonePage, pairing_expires_at: expiresAt };

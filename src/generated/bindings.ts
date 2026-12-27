@@ -245,6 +245,8 @@ name: string } | null) => typedError<null, CommandError>(__TAURI_INVOKE("confirm
 	removePhoneLoginLimit: () => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone_login_limit")),
 	/**  Lists the addresses a phone could open the page at. */
 	phoneAddresses: () => typedError<PhoneAddress[], CommandError>(__TAURI_INVOKE("phone_addresses")),
+	/**  Whether the page answers at one of those addresses now. */
+	phoneAddressAnswers: (url: string) => typedError<boolean, CommandError>(__TAURI_INVOKE("phone_address_answers", { url })),
 	/**  Reads every token count kept, each with its scope, period and source. */
 	getTokenUsage: () => typedError<TokenUsage, CommandError>(__TAURI_INVOKE("get_token_usage")),
 	/**  Reads which logs are counted and which accounts have a token key. */

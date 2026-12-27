@@ -74,3 +74,13 @@ pub async fn phone_addresses(
 ) -> Result<Vec<PhoneAddress>, CommandError> {
     Ok(state.phone_page.addresses().await)
 }
+
+/// Whether the page answers at one of those addresses now.
+#[tauri::command]
+#[specta::specta]
+pub async fn phone_address_answers(
+    url: String,
+    state: State<'_, AppState>,
+) -> Result<bool, CommandError> {
+    Ok(state.phone_page.answers_at(&url).await)
+}

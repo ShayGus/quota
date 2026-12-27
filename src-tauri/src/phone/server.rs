@@ -14,7 +14,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError, StoredPhone};
-use tokio::io::AsyncReadExt;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
@@ -27,6 +27,11 @@ use http::{Rejection, Request, Response};
 
 /// How many connections are answered at once; the next waits its turn.
 const MAX_CONNECTIONS: usize = 16;
+/// How many more may wait for that turn.
+const BACKLOG: u32 = 1024;
+/// The page is on this computer, so only a wrong address takes this long.
+const ANSWER_LIMIT: Duration = Duration::from_secs(3);
+const ANSWER_BYTES: u64 = 4096;
 /// The `__Host-` prefix makes a browser refuse the cookie unless it is Secure,
 /// for the whole site, and set by this exact host.
 const SECURE_COOKIE: &str = "__Host-quota_phone";
@@ -44,6 +49,8 @@ const UNKNOWN_HOST: &str = "Quota does not answer at this address. Scan the QR c
 const OTHER_LOGIN: &str = "Quota shows this page to another Tailscale sign-in.";
 
 const JSON: &str = "application/json";
+/// The code of a refusal that only a paired phone's cookie would end.
+const UNPAIRED: &str = "unpaired";
 
 /// What one running server answers from.
 pub(super) struct Site {
@@ -65,31 +72,57 @@ pub(super) struct Ends {
 
 /// Whether no program has `port` on any network. It accepts nobody meanwhile.
 ///
-/// A page opened here first can move to every network later, and Windows would
-/// not say before then that another program answers there.
+/// A page opened here first can move to every network later, and nothing would
+/// say before then that another program answers there.
 pub(super) fn is_unused(port: u16) -> bool {
-    TcpSocket::new_v4().is_ok_and(|socket| {
-        // As every listener here does, or a port just left would seem taken. On
-        // Windows the same option would share a port that is in use.
-        #[cfg(not(windows))]
-        if socket.set_reuseaddr(true).is_err() {
-            return false;
-        }
-        socket.bind((Ipv4Addr::UNSPECIFIED, port).into()).is_ok()
-    })
+    bound(Ipv4Addr::UNSPECIFIED, port).is_ok()
 }
 
 /// Opens the listener, on this computer alone or on every network it is on.
-pub(super) async fn listen(port: u16, every_network: bool) -> std::io::Result<TcpListener> {
-    let local = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
-    if !every_network {
-        return Ok(local);
-    }
-    // Windows lets two programs share a port when only one of them asks for
-    // every network, and each then gets a part of the visitors. The local one
-    // showed that no other program has it.
-    drop(local);
-    TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await
+pub(super) fn listen(port: u16, every_network: bool) -> std::io::Result<TcpListener> {
+    let at = if every_network {
+        Ipv4Addr::UNSPECIFIED
+    } else {
+        Ipv4Addr::LOCALHOST
+    };
+    bound(at, port)?.listen(BACKLOG)
+}
+
+fn bound(at: Ipv4Addr, port: u16) -> std::io::Result<TcpSocket> {
+    let socket = TcpSocket::new_v4()?;
+    // Without this, Windows opens every network while another program already
+    // has the port on one of them, and that program keeps its visitors.
+    #[cfg(windows)]
+    socket2::SockRef::from(&socket).set_exclusive_address(true)?;
+    // Elsewhere a port the page has just left would seem taken without this.
+    // On Windows the same option would share a port that is in use.
+    #[cfg(not(windows))]
+    socket.set_reuseaddr(true)?;
+    socket.bind((at, port).into())?;
+    Ok(socket)
+}
+
+/// Whether this page answers at `at`, a number with its port, when it is asked
+/// for `authority`. Nobody is paired in the asking, so its answer is a refusal.
+pub(super) async fn answers(at: &str, authority: &str) -> bool {
+    let asked = async {
+        let mut stream = TcpStream::connect(at).await?;
+        let request = format!("GET /api/snapshot HTTP/1.1\r\nHost: {authority}\r\n\r\n");
+        stream.write_all(request.as_bytes()).await?;
+        let mut answer = String::new();
+        stream
+            .take(ANSWER_BYTES)
+            .read_to_string(&mut answer)
+            .await?;
+        Ok::<_, std::io::Error>(answer)
+    };
+    tokio::time::timeout(ANSWER_LIMIT, asked)
+        .await
+        .is_ok_and(|answer| {
+            answer.is_ok_and(|answer| {
+                answer.starts_with("HTTP/1.1 401 ") && answer.contains(UNPAIRED)
+            })
+        })
 }
 
 /// Answers connections until the task is stopped. Stopping it stops every
@@ -170,6 +203,9 @@ impl Site {
 
     /// The checks every request passes first, the page's own files included.
     async fn refuse_visitor(&self, request: &Request, ends: Ends) -> Option<Response> {
+        if !is_private(ends.here) {
+            return Some(refuse(request, 421, "unknown_host", UNKNOWN_HOST));
+        }
         let host = request.sole_header("host").and_then(name_of);
         let known_host = match host {
             Some(name) => self.is_called(name, ends.here).await,
@@ -226,11 +262,11 @@ impl Site {
             .into_iter()
             .find_map(|name| Some((name, request.sole_cookie(name)?)));
         let Some((name, key)) = sent else {
-            return Response::refusal(401, "unpaired");
+            return Response::refusal(401, UNPAIRED);
         };
         let phone = match self.repository.phone_by_hash(&hash(key)).await {
             Ok(Some(phone)) => phone,
-            Ok(None) => return Response::refusal(401, "unpaired"),
+            Ok(None) => return Response::refusal(401, UNPAIRED),
             Err(error) => return unavailable(&error),
         };
         let Ok(body) = serde_json::to_vec(&self.source.page().await) else {
@@ -309,6 +345,20 @@ impl Site {
             "http" if direct => Some(PLAIN_COOKIE),
             _ => None,
         }
+    }
+}
+
+/// Whether an address of this computer is on a private network, on Tailscale or
+/// on this computer alone. The listener has every address the computer has, and
+/// one of those can be public.
+fn is_private(here: IpAddr) -> bool {
+    match here {
+        IpAddr::V4(here) => {
+            // 100.64.0.0/10, which Tailscale takes its addresses from.
+            let shared = here.octets()[0] == 100 && here.octets()[1] & 0b1100_0000 == 64;
+            here.is_private() || here.is_loopback() || shared
+        }
+        IpAddr::V6(_) => false,
     }
 }
 

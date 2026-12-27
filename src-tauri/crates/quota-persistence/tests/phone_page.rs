@@ -45,6 +45,12 @@ async fn settings_and_phones_survive_a_restart() {
         let pool = migrated(&directory).await;
         let page = SqlitePhonePageAdapter::new(SqliteRepositories::new(pool.clone()));
         assert_eq!(page.load_config().await.unwrap(), None);
+        // Turned on first, and an address picked after it, as a person does.
+        let turned_on = PhonePageConfig {
+            every_network: false,
+            ..config.clone()
+        };
+        page.save_config(&turned_on).await.unwrap();
         page.save_config(&config).await.unwrap();
         page.add_phone(&iphone(), "hash-1").await.unwrap();
         page.mark_seen("phone-1", at(5)).await.unwrap();
