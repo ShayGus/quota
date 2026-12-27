@@ -7,6 +7,19 @@ runs after an update. The GitHub release uses the same words. Each section is a
 `## version` heading and a list, in plain text. A release can't be built without a section
 for its version.
 
+## 0.1.13
+
+- Google Antigravity is now available as a provider. Install Antigravity CLI 1.5.22 or
+  later, run `agy` and sign in with Google, then choose Google Antigravity in Settings →
+  Add account and press **Connect**. Quota reads each model group's 5-hour and weekly
+  limits through the CLI.
+- Account cards with three rings no longer overlap their reset times, and the rings stay
+  level.
+- The compact widget stays where you left it when you open a row straight after moving it,
+  and saves that chosen spot.
+- Settings can turn on a read-only phone page for your account cards. It is off by
+  default; pair a phone with a one-time code, then reach the page over a private network.
+
 ## 0.1.12
 
 - TypeSafe shows your balance again. TypeSafe changed what it accepts, and Quota took that
