@@ -210,10 +210,12 @@ pub async fn fit_widget(
         .map_err(|_| window::failed("fit_window_size"))?;
     if fitted.outer_y != position.y || outer_x != position.x {
         let moved = PhysicalPosition::new(outer_x, fitted.outer_y);
+        // Marked before it moves, or the move could arrive first and be taken for
+        // the person's own.
+        widget::mark_programmatic(moved);
         native
             .set_position(moved)
             .map_err(|_| window::failed("fit_window_position"))?;
-        widget::mark_programmatic(moved);
         // A fit from the fallback corner must not replace a saved spot whose
         // screen is only away for now, as `widget::show` says, or save the corner
         // as a spot the person chose. So only a widget on its saved spot follows.
