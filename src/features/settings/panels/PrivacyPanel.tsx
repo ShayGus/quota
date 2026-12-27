@@ -28,7 +28,7 @@ function facts(): readonly (readonly [string, string])[] {
   return [
     [
       "No Quota server, no tracking",
-      "Quota has no server or account of its own and collects nothing. Everything it keeps stays on this computer.",
+      "Quota has no server or account of its own and collects nothing. Everything it keeps stays on this computer, unless you turn on the phone page for a phone you pair.",
     ],
     [
       "It only talks to your AI providers",

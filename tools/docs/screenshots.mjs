@@ -40,6 +40,8 @@ const IMAGES = [
   ["settings-accounts.png", "settings-accounts.png"],
   ["settings-appearance.png", "settings-appearance.png"],
   ["settings-notifications.png", "settings-notifications.png"],
+  ["settings-phone.png", "settings-phone-paired.png"],
+  ["phone-page.png", "phone-page.png"],
   ["settings-privacy.png", "settings-privacy.png"],
   ["settings-diagnostics.png", "settings-diagnostics.png"],
   ["update-offer.png", "update-offer.png"],

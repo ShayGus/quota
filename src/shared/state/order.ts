@@ -78,8 +78,11 @@ export interface PlacedAccount {
   readonly section: OverviewSection;
 }
 
+/** The preferences that decide the order. */
+export type OrderPreferences = Pick<Preferences, "account_sort" | "account_order">;
+
 /** The order the person chose, the least remaining first unless they chose. */
-export function sortOf(preferences: Preferences | null): AccountSort {
+export function sortOf(preferences: OrderPreferences | null): AccountSort {
   return preferences?.account_sort ?? "least_remaining";
 }
 
@@ -188,7 +191,7 @@ export function moveInOrder(
  */
 export function placeAccounts(
   accounts: readonly AccountSnapshot[],
-  preferences: Preferences | null = null,
+  preferences: OrderPreferences | null = null,
 ): readonly PlacedAccount[] {
   const sort = sortOf(preferences);
   if (sort !== "least_remaining") {

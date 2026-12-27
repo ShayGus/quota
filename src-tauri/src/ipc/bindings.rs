@@ -12,8 +12,8 @@ use crate::ipc::events::{
 };
 
 use crate::ipc::{
-    commands, commands_connection, commands_groups, commands_prefs, commands_report,
-    commands_update, commands_window,
+    commands, commands_connection, commands_groups, commands_phone, commands_prefs,
+    commands_report, commands_update, commands_window,
 };
 
 /// Builds the registry with every command and event type collected.
@@ -60,7 +60,15 @@ pub fn registry() -> Builder<tauri::Wry> {
             commands_update::get_update_prompt,
             commands_update::respond_to_update_prompt,
             commands_update::get_release_notes,
+            commands_phone::get_phone_page,
+            commands_phone::save_phone_page,
+            commands_phone::start_phone_pairing,
+            commands_phone::cancel_phone_pairing,
+            commands_phone::remove_phone,
         ])
+        // No command returns the phone's copy: it travels over HTTP. The page
+        // reads it with the type generated here.
+        .typ::<quota_contracts::PhonePage>()
         .events(tauri_specta::collect_events![
             SnapshotUpdated,
             ConnectionProgressChanged,

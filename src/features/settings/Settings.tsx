@@ -25,6 +25,7 @@ import { useNow } from "../../shared/ui/useNow";
 import { AccountsPanel } from "./panels/AccountsPanel";
 import { AppearancePanel } from "./panels/AppearancePanel";
 import { DiagnosticsPanel } from "./panels/DiagnosticsPanel";
+import { PhonePanel, type PhoneActions } from "./panels/PhonePanel";
 import { PrivacyPanel } from "./panels/PrivacyPanel";
 import { arrangedOrder } from "../../shared/state/order";
 import { ConnectionWizard } from "./ConnectionWizard";
@@ -33,7 +34,13 @@ import { WindowPanel } from "./panels/WindowPanel";
 
 /** The settings sections. */
 type SettingsTab =
-  "general" | "accounts" | "appearance" | "notifications" | "privacy" | "diagnostics";
+  | "general"
+  | "accounts"
+  | "appearance"
+  | "notifications"
+  | "phone"
+  | "privacy"
+  | "diagnostics";
 
 /** One navigation entry. */
 const TABS: readonly (readonly [SettingsTab, string, IconName])[] = [
@@ -41,6 +48,7 @@ const TABS: readonly (readonly [SettingsTab, string, IconName])[] = [
   ["accounts", "Accounts", "user"],
   ["appearance", "Appearance", "palette"],
   ["notifications", "Notifications", "bell"],
+  ["phone", "Phone", "phone"],
   ["privacy", "Privacy", "shield"],
   ["diagnostics", "Diagnostics", "terminal"],
 ];
@@ -101,6 +109,8 @@ export interface SettingsActions {
   readonly launchAtLogin: () => Promise<boolean | null>;
   /** Registers or removes the login item and returns the confirmed state. */
   readonly setLaunchAtLogin: (launch: boolean) => Promise<boolean | null>;
+  /** The phone page: its settings, its pairing code, and its paired phones. */
+  readonly phone: PhoneActions;
   /** Shows the overview in the popover. */
   readonly showOverview: () => void;
   /** Shows one account's quota detail in the popover. */
@@ -229,6 +239,8 @@ export function Settings({
             now={now}
             actions={actions}
           />
+        ) : selected === "phone" ? (
+          <PhonePanel preferences={preferences} actions={actions.phone} now={now} />
         ) : selected === "diagnostics" ? (
           <DiagnosticsPanel state={state} now={now} actions={actions} />
         ) : (

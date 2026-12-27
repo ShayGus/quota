@@ -31,7 +31,14 @@ import { providerLabel } from "../../shared/format/provider";
 import { Icon } from "../../shared/ui/Icon";
 import { Bar, Ring } from "../../shared/ui/Meter";
 import { ProviderMark } from "../../shared/ui/ProviderMark";
-import { checkedLine, LedgerRow, QuotaButton, StatusBadge } from "./ProviderCard";
+import { Pressable } from "./Pressable";
+import {
+  checkedLine,
+  LedgerRow,
+  QuotaButton,
+  StatusBadge,
+  type OpenWindow,
+} from "./ProviderCard";
 import {
   cardWindows,
   readingText,
@@ -42,6 +49,13 @@ import {
   windowView,
 } from "./reading";
 import { statusOf, type StatusStatement } from "./status";
+import { UsageLink } from "./UsageLink";
+
+/** What a person can do from a group's card. */
+export interface GroupHandlers extends KeyHandlers {
+  /** Opens the add-account wizard on this group. */
+  readonly onAddKey: (groupId: AccountGroupId) => void;
+}
 
 /** The most key rings in one row; more keys wrap to the next. */
 const KEYS_PER_ROW = 4;
@@ -166,39 +180,68 @@ function none(
   };
 }
 
+/** What pressing a key does. A read-only card has none of it. */
+interface KeyHandlers {
+  readonly onOpen: (accountId: AccountId) => void;
+  readonly onOpenWindow: OpenWindow;
+  readonly onReconnect: (accountId: AccountId) => void;
+}
+
+function mustReconnect(account: AccountSnapshot): boolean {
+  return account.connection_state === "reauthentication_required";
+}
+
+/** Opens the key's limit, or its details, or its reconnect. */
+function keyPress(
+  account: AccountSnapshot,
+  reading: KeyReading,
+  handlers: KeyHandlers | undefined,
+): (() => void) | undefined {
+  if (handlers === undefined) {
+    return undefined;
+  }
+  const { windowId } = reading;
+  return () => {
+    if (mustReconnect(account)) {
+      handlers.onReconnect(account.account_id);
+    } else if (windowId === null) {
+      handlers.onOpen(account.account_id);
+    } else {
+      handlers.onOpenWindow(account.account_id, windowId);
+    }
+  };
+}
+
+/** The key's accessible name, which offers a reconnect only where one works. */
+function keyName(
+  { account, label }: GroupKey,
+  provider: string,
+  reading: KeyReading,
+  handlers: KeyHandlers | undefined,
+): string {
+  const verb = handlers !== undefined && mustReconnect(account) ? "Reconnect" : "Key";
+  return `${verb} ${provider} ${label}: ${reading.words}`;
+}
+
 /** One key's ring, which opens its limit, or its details, or its reconnect. */
 function KeyRing({
   item,
   provider,
   now,
-  onOpen,
-  onOpenWindow,
-  onReconnect,
+  handlers,
 }: {
   readonly item: GroupKey;
   readonly provider: string;
   readonly now: number;
-  readonly onOpen: (accountId: AccountId) => void;
-  readonly onOpenWindow: (accountId: AccountId, windowId: QuotaWindowId) => void;
-  readonly onReconnect: (accountId: AccountId) => void;
+  readonly handlers: KeyHandlers | undefined;
 }): JSX.Element {
   const { account, label } = item;
   const reading = keyReading(account, now);
-  const reconnect = account.connection_state === "reauthentication_required";
   return (
-    <button
-      type="button"
+    <Pressable
       className="quota-button key-button"
-      aria-label={`${reconnect ? "Reconnect" : "Key"} ${provider} ${label}: ${reading.words}`}
-      onClick={() => {
-        if (reconnect) {
-          onReconnect(account.account_id);
-        } else if (reading.windowId === null) {
-          onOpen(account.account_id);
-        } else {
-          onOpenWindow(account.account_id, reading.windowId);
-        }
-      }}
+      label={keyName(item, provider, reading, handlers)}
+      onPress={keyPress(account, reading, handlers)}
     >
       <div className="quota-label key-name" title={label}>
         {label}
@@ -212,7 +255,7 @@ function KeyRing({
       <div className={`reset-label${reading.problem ? " key-problem" : ""}`}>
         {reading.line}
       </div>
-    </button>
+    </Pressable>
   );
 }
 
@@ -221,39 +264,25 @@ function KeyRow({
   item,
   provider,
   now,
-  onOpen,
-  onOpenWindow,
-  onReconnect,
+  handlers,
 }: {
   readonly item: GroupKey;
   readonly provider: string;
   readonly now: number;
-  readonly onOpen: (accountId: AccountId) => void;
-  readonly onOpenWindow: (accountId: AccountId, windowId: QuotaWindowId) => void;
-  readonly onReconnect: (accountId: AccountId) => void;
+  readonly handlers: KeyHandlers | undefined;
 }): JSX.Element {
   const { account, label } = item;
   const reading = keyReading(account, now);
-  const reconnect = account.connection_state === "reauthentication_required";
   const tone = reading.problem
     ? "warn"
     : reading.fraction === null
       ? ""
       : reading.severity;
   return (
-    <button
-      type="button"
+    <Pressable
       className={`ledger-row${tone === "" ? "" : ` ${tone}`}`}
-      aria-label={`${reconnect ? "Reconnect" : "Key"} ${provider} ${label}: ${reading.words}`}
-      onClick={() => {
-        if (reconnect) {
-          onReconnect(account.account_id);
-        } else if (reading.windowId === null) {
-          onOpen(account.account_id);
-        } else {
-          onOpenWindow(account.account_id, reading.windowId);
-        }
-      }}
+      label={keyName(item, provider, reading, handlers)}
+      onPress={keyPress(account, reading, handlers)}
     >
       <span className="bar-label" title={label}>
         {label}
@@ -261,21 +290,23 @@ function KeyRow({
       <Bar fraction={reading.fraction} />
       <span className="bar-value">{reading.value}</span>
       <span className="bar-time">{reading.line}</span>
-    </button>
+    </Pressable>
   );
 }
 
-/** A group's card: the account's total, then a ring for each key. */
+/**
+ * A group's card: the account's total, then a ring for each key.
+ *
+ * Without `handlers` the card is read-only, as the phone page draws it.
+ */
 export function GroupCard({
   group,
   name,
   keys,
   style,
   now,
-  onOpen,
-  onOpenWindow,
-  onReconnect,
-  onAddKey,
+  handlers,
+  usagePage = null,
 }: {
   readonly group: GroupSnapshot;
   /** The group's name, or an alias under the privacy setting. */
@@ -284,11 +315,9 @@ export function GroupCard({
   readonly keys: readonly GroupKey[];
   readonly style: IndicatorStyle;
   readonly now: number;
-  readonly onOpen: (accountId: AccountId) => void;
-  readonly onOpenWindow: (accountId: AccountId, windowId: QuotaWindowId) => void;
-  readonly onReconnect: (accountId: AccountId) => void;
-  /** Opens the add-account wizard on this group. */
-  readonly onAddKey: (groupId: AccountGroupId) => void;
+  readonly handlers?: GroupHandlers;
+  /** The provider's usage page, which a read-only card links to. */
+  readonly usagePage?: string | null;
 }): JSX.Element {
   const provider = providerLabel(group.provider_id);
   const reader = groupReader(keys.map((item) => item.account));
@@ -298,7 +327,19 @@ export function GroupCard({
   const count = group.account_ids.length;
   const shown = keys.filter((item) => item.account.group?.key_shown !== false);
   const hidden = keys.length - shown.length;
-  const keyProps = { provider, now, onOpen, onOpenWindow, onReconnect };
+  const keyProps = { provider, now, handlers };
+  const identity = (
+    <>
+      <ProviderMark providerId={group.provider_id} />
+      <span className="provider-copy">
+        <span className="provider-name">{name}</span>
+        <span className="provider-meta">
+          {provider} · {count} {count === 1 ? "key" : "keys"}
+          {hidden === 0 ? null : ` · ${String(hidden)} hidden`}
+        </span>
+      </span>
+    </>
+  );
   return (
     <article
       className="provider-card group-card"
@@ -306,26 +347,23 @@ export function GroupCard({
       aria-label={`${provider} ${name} account`}
     >
       <div className="provider-head">
-        <button
-          type="button"
-          className="identity identity-button"
-          aria-label={`Details for ${provider} ${name}`}
-          disabled={reader === undefined}
-          onClick={() => {
-            if (reader !== undefined) {
-              onOpen(reader.account_id);
-            }
-          }}
-        >
-          <ProviderMark providerId={group.provider_id} />
-          <span className="provider-copy">
-            <span className="provider-name">{name}</span>
-            <span className="provider-meta">
-              {provider} · {count} {count === 1 ? "key" : "keys"}
-              {hidden === 0 ? null : ` · ${String(hidden)} hidden`}
-            </span>
-          </span>
-        </button>
+        {handlers === undefined ? (
+          <div className="identity">{identity}</div>
+        ) : (
+          <button
+            type="button"
+            className="identity identity-button"
+            aria-label={`Details for ${provider} ${name}`}
+            disabled={reader === undefined}
+            onClick={() => {
+              if (reader !== undefined) {
+                handlers.onOpen(reader.account_id);
+              }
+            }}
+          >
+            {identity}
+          </button>
+        )}
         {total === undefined ? null : (
           <StatusBadge status={groupStatus(total, keys, now)} />
         )}
@@ -339,7 +377,7 @@ export function GroupCard({
               accountLabel={name}
               window={window}
               now={now}
-              onOpenWindow={onOpenWindow}
+              onOpenWindow={handlers?.onOpenWindow}
             />
           ))}
         </div>
@@ -355,7 +393,7 @@ export function GroupCard({
               accountLabel={name}
               window={window}
               now={now}
-              onOpenWindow={onOpenWindow}
+              onOpenWindow={handlers?.onOpenWindow}
             />
           ))}
         </div>
@@ -387,26 +425,31 @@ export function GroupCard({
       <div className="card-foot">
         <span>{reader === undefined ? "Not checked yet" : checkedLine(reader, now)}</span>
         <span className="card-foot-actions">
-          <button
-            type="button"
-            aria-label={`Add a key to ${provider} ${name}`}
-            onClick={() => {
-              onAddKey(group.id);
-            }}
-          >
-            <Icon name="plus" />
-            Add key
-          </button>
-          {reader === undefined ? null : (
+          {handlers === undefined ? null : (
+            <button
+              type="button"
+              aria-label={`Add a key to ${provider} ${name}`}
+              onClick={() => {
+                handlers.onAddKey(group.id);
+              }}
+            >
+              <Icon name="plus" />
+              Add key
+            </button>
+          )}
+          {handlers === undefined || reader === undefined ? null : (
             <button
               type="button"
               onClick={() => {
-                onOpen(reader.account_id);
+                handlers.onOpen(reader.account_id);
               }}
             >
               Details
               <Icon name="chevron-right" />
             </button>
+          )}
+          {usagePage === null ? null : (
+            <UsageLink href={usagePage} subject={`${provider} ${name}`} />
           )}
         </span>
       </div>

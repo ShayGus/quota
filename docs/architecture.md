@@ -2,7 +2,8 @@
 
 Quota is a Tauri 2 desktop application. Rust owns provider access, polling, identity,
 normalisation, ranking, credentials, durable storage, notifications, and native lifecycle.
-React owns presentation and transient interaction state. There is no server component.
+React owns presentation and transient interaction state. There is no hosted service. The
+optional [phone page](#phone-page) is served by the application itself, on loopback.
 
 ## Crate dependency graph
 
@@ -113,20 +114,59 @@ checked without a network, a window or a restart. The pop-up itself is tested in
 against a faked host, with screenshots in both themes beside the settings window's. The
 release side is described in [Releasing](RELEASING.md).
 
+## Phone page
+
+[`src-tauri/src/phone/`](../src-tauri/src/phone/) serves a read-only copy of the overview
+to a phone's browser. It is off by default, and nothing listens while it is off.
+
+Quota owns the lock, not the transport. The listener binds `127.0.0.1`, a constant no
+setting widens, and speaks plain HTTP. Something else on the computer, such as Tailscale
+Serve, carries it to the phone over HTTPS. The [user guide](user-guide.md#on-your-phone)
+says how to set that up.
+
+- `server` decides who may ask. Any program on the computer can reach a loopback port and
+  write any header, so a header can refuse a request and never admits one. Every request
+  must name a configured `Host`, which stops a web page that points its own name at this
+  computer. When a Tailscale sign-in is set, `Tailscale-User-Login` must match it. Neither
+  is enough: readings need the cookie of a paired phone.
+- `pairing` holds the one code that may be waiting: eight digits, one use, ten minutes,
+  five wrong attempts. It lives in memory, as a hash. Redeeming it sets a random key in a
+  `__Host-` cookie that is `HttpOnly`, `Secure` and `SameSite=Strict`; SQLite keeps only
+  the key's hash, so the database cannot open the page. Removing a phone deletes its row.
+- `payload` builds what a phone is sent, from the host's snapshot but as its own type,
+  `PhonePage`. A field reaches a phone only when it is added there. It has no identity
+  label, email, connection detail, path or credential, and its identifiers mean nothing
+  outside the copy. The host replaces names itself when **Hide account names** is on, and
+  replaces any name that holds an `@` always.
+- `http` is a small HTTP/1.1 reader and writer for that fixed set of requests: one request
+  per connection, with limits on its size and time. `source` reads the page's files from
+  the bundle.
+
+There are two API paths, `GET /api/snapshot` and `POST /api/pair`, and five files. No path
+runs a command or changes anything but the list of paired phones.
+
+[`src/phone/`](../src/phone/) is a second renderer, built by
+[`vite.phone.config.ts`](../vite.phone.config.ts) into `dist/phone`. The desktop's entry
+binds Tauri at startup, so the phone has its own entry and an HTTP transport, and draws
+the overview's own cards without their handlers. The build fails if Tauri's IPC reaches
+it. Its service worker asks the computer first and keeps the last page, which is then
+shown with its age. It deletes that page once Quota says the phone is not paired; an error
+that is not Quota's own, such as a proxy's, deletes nothing.
+
 ## Persisted-state ownership
 
 Each kind of durable state has exactly one owner. A typed `Preferences` value returned to
 the renderer is assembled from these owners; it is not an instruction to write the same
 object into three stores.
 
-| State                                                                                                                                                                                                                                                                                   | Durable owner                                           | Access path                                                                                                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Theme, indicator style, window mode, topmost preference, launch preference, privacy alias display mode, and other presentation defaults                                                                                                                                                 | `tauri-plugin-store`                                    | Rust `PreferenceRepository` over one versioned Serde document                                                                         |
-| Connections, accounts, account groups, pool bindings, latest validated measurements and source timestamps, scoped retry deadlines, alert baselines and outbox, enabled or paused state, effective polling policy, notification policy, history retention, and diagnostic-export privacy | `tauri-plugin-sql` with SQLite                          | Rust repositories and explicit transactions over the plugin-managed database                                                          |
-| Eligible native position, size, and maximised state for each persistent window                                                                                                                                                                                                          | `tauri-plugin-window-state`                             | Native plugin lifecycle; explicit changes go through the overview controller                                                          |
-| Launch-at-login registration (the login item)                                                                                                                                                                                                                                           | The operating system, through `tauri-plugin-autostart`  | Read back from the system and never mirrored into a store                                                                             |
-| Credentials Quota owns itself, such as a pasted API key                                                                                                                                                                                                                                 | Operating-system secure storage, through `keyring-core` | Written when the account is added and deleted on disconnect, one entry per connection; never in SQLite, the Store, logs, or snapshots |
-| Form drafts, hover, toasts, open dialogs, expanded limits, and pending presentation order                                                                                                                                                                                               | React memory                                            | Not durable                                                                                                                           |
+| State                                                                                                                                                                                                                                                                                                                                | Durable owner                                           | Access path                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Theme, indicator style, window mode, topmost preference, launch preference, privacy alias display mode, and other presentation defaults                                                                                                                                                                                              | `tauri-plugin-store`                                    | Rust `PreferenceRepository` over one versioned Serde document                                                                         |
+| Connections, accounts, account groups, pool bindings, latest validated measurements and source timestamps, scoped retry deadlines, alert baselines and outbox, enabled or paused state, effective polling policy, notification policy, history retention, diagnostic-export privacy, and the phone page's settings and paired phones | `tauri-plugin-sql` with SQLite                          | Rust repositories and explicit transactions over the plugin-managed database                                                          |
+| Eligible native position, size, and maximised state for each persistent window                                                                                                                                                                                                                                                       | `tauri-plugin-window-state`                             | Native plugin lifecycle; explicit changes go through the overview controller                                                          |
+| Launch-at-login registration (the login item)                                                                                                                                                                                                                                                                                        | The operating system, through `tauri-plugin-autostart`  | Read back from the system and never mirrored into a store                                                                             |
+| Credentials Quota owns itself, such as a pasted API key                                                                                                                                                                                                                                                                              | Operating-system secure storage, through `keyring-core` | Written when the account is added and deleted on disconnect, one entry per connection; never in SQLite, the Store, logs, or snapshots |
+| Form drafts, hover, toasts, open dialogs, expanded limits, and pending presentation order                                                                                                                                                                                                                                            | React memory                                            | Not durable                                                                                                                           |
 
 Two consequences follow.
 
@@ -167,6 +207,9 @@ Small records, kept here rather than in separate files:
 - **Persistence ownership.** The table above owns the durable-state boundaries.
 - **IPC trust model.** Rust-owned DTOs, generated bindings, no generic
   `set_state(key, value)` command, no raw URL, path, or SQL argument.
+- **The phone page's HTTP is written here.** It answers seven fixed paths to a few phones
+  behind a proxy on the same computer. A web framework would add a dependency tree, and
+  settings that widen what it listens to, for less than the few hundred lines it saves.
 - **Updates are host-side.** The update flow runs in Rust, not in a window, so it keeps
   running while every window is hidden, and the renderer needs no updater permission.
 - **Release feature set.** Release artifacts are built from an explicit audited feature

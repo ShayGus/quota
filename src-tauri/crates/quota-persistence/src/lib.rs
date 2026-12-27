@@ -16,7 +16,8 @@
 //! `tauri-plugins` feature.
 //!
 //! No token, cookie, authorization header, or credential locator belongs in
-//! either owner.
+//! either owner. A phone paired with the phone page is known only by the
+//! SHA-256 hash of its key, which cannot be turned back into the key.
 
 #![forbid(unsafe_code)]
 // `SQLx` and JSON failures are mapped onto this crate's closed

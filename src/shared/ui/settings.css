@@ -488,3 +488,68 @@
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* The phone page: where the phone finds it, the pairing code, and Remove. */
+.phone-form {
+  padding-bottom: 16px;
+}
+
+.phone-form input {
+  width: 100%;
+  max-width: 380px;
+}
+
+.phone-form .button {
+  margin-top: 16px;
+}
+
+.phone-port {
+  margin-top: 14px;
+  font-size: 11px;
+}
+
+.phone-port summary {
+  width: max-content;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.phone-port input {
+  width: 110px;
+  margin-top: 8px;
+}
+
+.phone-problem {
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.phone-list-title {
+  margin-top: 22px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.phone-code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px 0 18px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.phone-code strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.phone-code output {
+  font-size: 34px;
+  font-weight: 650;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}

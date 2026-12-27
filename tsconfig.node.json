@@ -8,6 +8,7 @@
   },
   "include": [
     "vite.config.ts",
+    "vite.phone.config.ts",
     "vitest.config.ts",
     "vitest.e2e.config.ts",
     "eslint.config.js"

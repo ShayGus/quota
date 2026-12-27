@@ -28,6 +28,8 @@ import type {
   CommandError,
   ConnectionProgress,
   MonitoringState,
+  PhonePageSettings,
+  PhonePageStatus,
   OverviewWindowState,
   Preferences,
   RegisteredProvider,
@@ -71,6 +73,8 @@ export interface FakeConfig {
   readonly overviewWindow: OverviewWindowState;
   readonly providers: readonly RegisteredProvider[];
   readonly launchAtLogin: boolean;
+  /** The phone page's status; never set up unless a test says otherwise. */
+  readonly phonePage?: PhonePageStatus;
   readonly connection: ConnectionScript | null;
   /** The update pop-up's script, or `null` for a window that is not one. */
   readonly update: UpdateScript | null;
@@ -92,6 +96,8 @@ export interface FakeHandle {
   emit: (event: string, payload: unknown) => Promise<void>;
   /** The host's current view of the snapshot and preferences. */
   state: () => { snapshot: AppSnapshot; preferences: Preferences };
+  /** A phone uses the code on screen, as the host's page would record it. */
+  redeemPhoneCode: () => void;
   /** Lets a started install end, the way the script says it ends. */
   finishUpdate: () => void;
 }
@@ -173,6 +179,19 @@ export function installFakeBackend(config: FakeConfig): void {
   snapshot = { ...snapshot, groups: groupsOf(snapshot.accounts) };
   let preferences: Preferences = structuredClone(config.preferences);
   let launchAtLogin = config.launchAtLogin;
+  let phonePage: PhonePageStatus = structuredClone(
+    config.phonePage ?? {
+      settings: {
+        enabled: false,
+        port: 47_823,
+        host_names: [],
+        tailscale_login: null,
+      },
+      state: { kind: "off" },
+      pairing_expires_at: null,
+      phones: [],
+    },
+  );
   let monitoringRevision = 1;
   let attemptCounter = 0;
   let candidate: VerifiedCandidate | null = null;
@@ -469,6 +488,36 @@ export function installFakeBackend(config: FakeConfig): void {
       case "open_bug_report_issue":
       case "copy_bug_report_prompt":
         return null;
+      case "get_phone_page":
+        return phonePage;
+      case "save_phone_page": {
+        const settings = args?.settings as PhonePageSettings;
+        phonePage = {
+          ...phonePage,
+          settings,
+          state: !settings.enabled
+            ? { kind: "off" }
+            : settings.host_names.length === 0
+              ? { kind: "needs_address" }
+              : { kind: "serving" },
+          pairing_expires_at: null,
+        };
+        return phonePage;
+      }
+      case "start_phone_pairing": {
+        const expiresAt = new Date(Date.now() + 600_000).toISOString();
+        phonePage = { ...phonePage, pairing_expires_at: expiresAt };
+        return { code: "40718256", expires_at: expiresAt };
+      }
+      case "cancel_phone_pairing":
+        phonePage = { ...phonePage, pairing_expires_at: null };
+        return null;
+      case "remove_phone":
+        phonePage = {
+          ...phonePage,
+          phones: phonePage.phones.filter((phone) => phone.id !== args?.phoneId),
+        };
+        return phonePage;
       case "export_sanitized_diagnostics":
         return "/tmp/quota-diagnostics.json";
       case "begin_connection": {
@@ -582,6 +631,18 @@ export function installFakeBackend(config: FakeConfig): void {
 
   mockIPC((command, args) => handle(command, args as Args), { shouldMockEvents: true });
 
+  const redeemPhoneCode = (): void => {
+    const now = new Date(Date.now()).toISOString();
+    phonePage = {
+      ...phonePage,
+      pairing_expires_at: null,
+      phones: [
+        ...phonePage.phones,
+        { id: "phone-1", label: "iPhone", paired_at: now, last_seen_at: now },
+      ],
+    };
+  };
+
   const finishUpdate = (): void => {
     if (updatePrompt?.kind !== "installing") return;
     if (config.update?.installOutcome === "fails") {
@@ -599,6 +660,7 @@ export function installFakeBackend(config: FakeConfig): void {
     unhandled,
     emit,
     state: () => ({ snapshot, preferences }),
+    redeemPhoneCode,
     finishUpdate,
   };
 }

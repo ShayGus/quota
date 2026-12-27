@@ -10,6 +10,7 @@ const PANELS = [
   ["accounts", "Accounts"],
   ["appearance", "Appearance"],
   ["notifications", "Notifications"],
+  ["phone", "Phone"],
   ["privacy", "Privacy"],
   ["diagnostics", "Diagnostics"],
 ] as const;
@@ -135,6 +136,86 @@ test.describe("settings", () => {
       await expect(page.getByRole("article")).toHaveCount(6);
       await expect(page.getByLabel("Manage Cursor Studio Cursor")).toHaveCount(0);
     });
+  });
+
+  test("the phone page is turned on, given its address, and pairs a phone", async ({
+    open,
+  }) => {
+    const host = await open(scenario("settings"), "#/settings/phone");
+    const { page } = host;
+    const toggle = page.getByRole("switch", { name: "Phone page" });
+    // Off by default, and nothing to pair while it is.
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("button", { name: "Pair a phone" })).toHaveCount(0);
+    await toggle.click();
+    await host.screenshot("settings-phone-address");
+
+    await page.getByLabel("Address your phone opens").fill("my-computer.example.ts.net");
+    await page.getByLabel("Only this Tailscale sign-in").fill("you@example.com");
+    await page.getByRole("button", { name: "Save" }).click();
+    expect((await host.callsTo("save_phone_page")).at(-1)?.args).toEqual({
+      settings: {
+        enabled: true,
+        port: 47_823,
+        host_names: ["my-computer.example.ts.net"],
+        tailscale_login: "you@example.com",
+      },
+    });
+
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await expect(page.getByLabel("Pairing code")).toHaveText("4071 8256");
+    await expect(page.getByText("https://my-computer.example.ts.net")).toBeVisible();
+    await host.screenshot("settings-phone-code");
+    await host.screenshotFull("settings-phone-code");
+
+    await host.redeemPhoneCode();
+    await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+    await expect(page.getByText("iPhone", { exact: true })).toBeVisible();
+    await host.screenshot("settings-phone-paired");
+    await host.screenshotFull("settings-phone-paired");
+
+    await page.getByRole("button", { name: "Remove iPhone" }).click();
+    await host.screenshot("settings-phone-remove");
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await expect(page.getByText("iPhone", { exact: true })).toHaveCount(0);
+    expect((await host.callsTo("remove_phone")).at(-1)?.args).toEqual({
+      phoneId: "phone-1",
+    });
+  });
+
+  test("an address the phone page cannot use is said beside the field", async ({
+    open,
+  }) => {
+    const host = await open(
+      scenario("settings", {
+        phonePage: {
+          settings: {
+            enabled: true,
+            port: 47_823,
+            host_names: [],
+            tailscale_login: null,
+          },
+          state: { kind: "needs_address" },
+          pairing_expires_at: null,
+          phones: [],
+        },
+        refuse: {
+          save_phone_page: {
+            kind: "validation_failed",
+            context: {
+              field: "host_names",
+              reason: "Use an address such as my-computer.example.ts.net.",
+            },
+          },
+        },
+      }),
+      "#/settings/phone",
+    );
+    await host.page.getByLabel("Address your phone opens").fill("not an address!");
+    await host.page.getByRole("button", { name: "Save" }).click();
+    await expect(host.page.getByRole("alert")).toContainText(
+      "Use an address such as my-computer.example.ts.net.",
+    );
   });
 
   test("diagnostics export reports where it saved", async ({ open }) => {

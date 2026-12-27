@@ -5,12 +5,14 @@
 //! notification implementation.
 
 pub mod device;
+pub mod phone;
 pub mod provider;
 pub mod publisher;
 pub mod repository;
 pub mod secrets;
 
 pub use device::{ConsoleSignIn, DeviceAuthorization, DevicePoll};
+pub use phone::{PhonePageConfig, PhonePageRepository, StoredPhone};
 pub use provider::{
     ClientProblem, ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter,
     ProviderError, ProviderFuture, QuotaRead, ReadContext, SignInRenewal,

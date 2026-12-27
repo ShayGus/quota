@@ -86,6 +86,11 @@ Windows only, for the one flag that keeps the program's window hidden. `tempfile
 empty home each run gets, and `semver`, for the program's version, were already resolved.
 `process-wrap` is MIT or Apache-2.0.
 
+The host depends on `ring` directly from 27 December 2026, for the phone page's random
+keys and their SHA-256 hashes, and turns on Tokio's `net`, `io-util` and `rt-multi-thread`
+features for its loopback listener. No new package entered the graph: both were already
+resolved.
+
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the
 crate version.

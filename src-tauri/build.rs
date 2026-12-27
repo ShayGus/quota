@@ -48,6 +48,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "get_update_prompt",
         "respond_to_update_prompt",
         "get_release_notes",
+        "get_phone_page",
+        "save_phone_page",
+        "start_phone_pairing",
+        "cancel_phone_pairing",
+        "remove_phone",
     ]);
     // Tauri embeds its Windows application manifest as a resource linked into
     // the application binary only. Test binaries then load the version 5 common

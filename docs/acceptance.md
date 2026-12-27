@@ -111,6 +111,21 @@ is a development build, not a packaged installer.
 | AC-141           | CI              | `.github/workflows/` pins every action to a commit SHA and asks for read-only permissions | implemented                                                                |
 | AC-142           | release process | release evidence bundle                                                                   | not implemented: no release has been cut                                   |
 
+## Phone page
+
+The page is an addition of 27 December 2026 and has no case in the original numbering.
+
+| Case                                                                                          | Layer | Evidence                                                                  | Status      |
+| --------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------------------------------- | ----------- |
+| Off by default; nothing listens until it is turned on                                         | host  | `src-tauri/src/phone/tests.rs`; `tests/e2e/phone.e2e.ts`                  | implemented |
+| It listens on loopback alone                                                                  | host  | `src-tauri/src/phone/tests.rs` reads the listener's bound address         | implemented |
+| An unpaired browser, a wrong, used or expired code and a removed phone are refused            | host  | `src-tauri/src/phone/tests.rs`, over real connections and a real database | implemented |
+| A forged header without a cookie, another host name and another Tailscale sign-in are refused | host  | `src-tauri/src/phone/tests.rs`                                            | implemented |
+| A phone is sent no identity, and no name while names are hidden                               | host  | `src-tauri/src/phone/payload_tests.rs`; `tests/e2e/phone.e2e.ts`          | implemented |
+| Neither the code nor a phone's key is stored                                                  | host  | `src-tauri/src/phone/tests.rs` searches the database's files              | implemented |
+| The last page is kept with its age, and deleted once unpaired                                 | ui    | `tests/ui/phone.spec.ts`                                                  | implemented |
+| It fits a phone 360 px wide and offers no change                                              | ui    | `tests/ui/phone.spec.ts`                                                  | implemented |
+
 ## Cases with no line above
 
 The remaining cases (AC-15 to AC-44, AC-72 to AC-74, AC-85 to AC-91, AC-101 to AC-104)

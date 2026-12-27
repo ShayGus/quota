@@ -39,6 +39,13 @@ function settingsActions(): SettingsActions {
     confirmConnection: vi.fn(() => Promise.resolve(true)),
     reconnectAccount: vi.fn(() => Promise.resolve()),
     clearHistory: vi.fn(),
+    phone: {
+      read: vi.fn(() => Promise.resolve(null)),
+      save: vi.fn(() => Promise.resolve("unused")),
+      startPairing: vi.fn(() => Promise.resolve(null)),
+      cancelPairing: vi.fn(() => Promise.resolve(true)),
+      remove: vi.fn(() => Promise.resolve(null)),
+    },
     exportDiagnostics: vi.fn(() =>
       Promise.resolve("/data/diagnostics/quota-diagnostics-settings.json"),
     ),

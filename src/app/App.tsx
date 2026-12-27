@@ -120,6 +120,7 @@ const settingsActions: SettingsActions = {
   clearHistory: (accountId) => {
     launch(actions.clearHistory(accountId));
   },
+  phone: actions.phone,
   exportDiagnostics: (label) => actions.exportDiagnostics(label),
   openBugReportIssue: () => actions.openBugReportIssue(),
   copyBugReportPrompt: () => actions.copyBugReportPrompt(),

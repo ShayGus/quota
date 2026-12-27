@@ -1,0 +1,127 @@
+/*
+ * The phone page. The cards are the overview's own, drawn for a mouse at arm's
+ * length, so they are enlarged as a whole rather than restyled one by one.
+ */
+html,
+body,
+#root {
+  height: auto;
+  min-height: 100%;
+}
+
+body {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+:root,
+body {
+  background: var(--surface-2);
+}
+
+#root {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.phone-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 16px 4px;
+}
+
+.phone-header .logo {
+  width: 28px;
+  height: 28px;
+}
+
+.phone-header h1 {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+section > h2 {
+  padding: 16px 16px 10px;
+  font-size: 22px;
+  font-weight: 650;
+}
+
+.cards,
+.banner {
+  zoom: 1.3;
+}
+
+.card-foot a,
+.card-foot button {
+  padding: 9px 0;
+}
+
+/* Three rings share a narrow phone's width: each gives way, and its reset
+   line wraps, before anything is cut off. */
+.ring {
+  width: min(72px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.key-grid .ring {
+  width: min(54px, 100%);
+  height: auto;
+}
+
+.reset-label {
+  white-space: normal;
+}
+
+.phone-note {
+  padding: 0 16px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.empty h2,
+.pair h2 {
+  font-size: 20px;
+}
+
+.empty p,
+.pair p {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.pair {
+  padding: 24px 16px;
+}
+
+.pair p {
+  margin: 8px 0 20px;
+  color: var(--muted);
+}
+
+.pair .field-label {
+  font-size: 14px;
+}
+
+.pair input {
+  width: 100%;
+  min-height: 52px;
+  margin: 6px 0 16px;
+  font-size: 26px;
+  letter-spacing: 3px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pair .pair-problem {
+  margin: 0 0 16px;
+  color: var(--danger);
+}
+
+.pair .button {
+  min-height: 48px;
+  font-size: 16px;
+}

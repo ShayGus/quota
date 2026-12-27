@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use quota_core::ports::{
     AccountRepository, BackoffRepository, HistoryRepository, MonitoringRepository,
-    OperationalPreferencesRepository, PreferenceRepository,
+    OperationalPreferencesRepository, PhonePageRepository, PreferenceRepository,
 };
 use quota_domain::ids::AppInstanceId;
 use tauri::Manager;
@@ -52,6 +52,8 @@ async fn initialize_backend(app: tauri::AppHandle) -> Result<(), String> {
             "the first snapshot could not be published"
         );
     }
+    // Last, so a port another program holds never delays the windows.
+    app.state::<AppState>().phone_page.restore().await;
     Ok(())
 }
 
@@ -99,6 +101,7 @@ struct BackendRepositories {
     monitoring: Arc<dyn MonitoringRepository>,
     operational_preferences: Arc<dyn OperationalPreferencesRepository>,
     preferences: Arc<dyn PreferenceRepository>,
+    phone_pages: Arc<dyn PhonePageRepository>,
 }
 
 /// Opens the preference store and wraps every durable owner.
@@ -137,6 +140,9 @@ fn backend_repositories(
         monitoring: monitoring_repository,
         operational_preferences: operational_preferences_repository,
         preferences: preference_repository,
+        phone_pages: Arc::new(quota_persistence::ports::SqlitePhonePageAdapter::new(
+            sqlite.clone(),
+        )),
     })
 }
 
@@ -319,6 +325,7 @@ async fn install_managed_state(
         monitoring_state: documents.monitoring_state,
         policies,
         providers: providers.clone(),
+        phone_pages: repositories.phone_pages.clone(),
     });
     app.manage(state);
     let state = app.state::<AppState>();

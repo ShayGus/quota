@@ -33,9 +33,11 @@ one small window, with when each resets and how recently it was checked.
 - **Prepaid balances, too**: an OpenRouter balance is measured from your last top-up, with
   how long it lasts at your recent pace.
 - **A mini widget** that stays on top with every account at a glance.
-- **Private by design**: no server, no account, no tracking. Quota talks only to the
-  providers you add, reads their existing sign-ins without changing them, and keeps keys
-  in your system's credential store.
+- **On your phone, if you want it**: a read-only page over your own private network, off
+  until you turn it on and locked to the phones you pair.
+- **Private by design**: no Quota server in the middle, no account, no tracking. Quota
+  talks only to the providers you add, reads their existing sign-ins without changing
+  them, and keeps keys in your system's credential store.
 
 Quota runs on Windows, Linux and macOS.
 
@@ -56,7 +58,7 @@ The screenshots use fictional accounts.
   </tr>
   <tr>
     <td valign="top"><img src="docs/images/settings-notifications.png" alt="Notification settings"><br><b>Notifications</b> at 20%, 10% and 0% left, and when a window is back.</td>
-    <td valign="top"><img src="docs/images/settings-privacy.png" alt="Privacy settings"><br><b>Privacy.</b> No server, no tracking, and a switch to hide account names on screen.</td>
+    <td valign="top"><img src="docs/images/settings-privacy.png" alt="Privacy settings"><br><b>Privacy.</b> No Quota server, no tracking, and a switch to hide account names on screen.</td>
     <td valign="top"><img src="docs/images/settings-appearance.png" alt="Appearance settings"><br><b>Appearance.</b> Light, dark or system theme; rings or a compact list.</td>
   </tr>
 </table>
@@ -114,7 +116,8 @@ Close the window to keep Quota running in the tray; **Exit** in the tray menu st
 
 Quota is a [Tauri 2](https://tauri.app) app: a Rust backend owns provider access, polling,
 credentials, storage and notifications, and a React 19 frontend draws the windows. There
-is no server component.
+is no hosted service; the optional phone page is served by the app itself, on this
+computer only.
 
 With [rustup](https://rustup.rs) and [Bun](https://bun.sh) installed:
 

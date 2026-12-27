@@ -12,6 +12,7 @@
 pub mod commands;
 pub mod errors;
 pub mod events;
+pub mod phone;
 pub mod preferences;
 pub mod refs;
 pub mod update;
@@ -26,6 +27,10 @@ pub use events::{
     BrowserSignIn, ConnectionProgressChangedPayload, MonitoringStateChangedPayload,
     OverviewWindowStateChangedPayload, PersistenceStatusChangedPayload, PreferencesChangedPayload,
     SnapshotUpdatedPayload,
+};
+pub use phone::{
+    PairedPhone, PhoneAccount, PhoneGroup, PhoneGroupMembership, PhoneOrder, PhonePage,
+    PhonePageSettings, PhonePageState, PhonePageStatus, PhonePairingCode, PhoneWindow,
 };
 pub use preferences::{NotificationPolicy, NotificationThresholds, Preferences, PrivacyPolicy};
 pub use refs::{AccountRef, AttemptRef, ConnectionRef};

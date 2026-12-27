@@ -4672,6 +4672,7 @@ dependencies = [
  "quota-domain",
  "quota-persistence",
  "quota-providers",
+ "ring",
  "semver",
  "serde",
  "serde_json",
