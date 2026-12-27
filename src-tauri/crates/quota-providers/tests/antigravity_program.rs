@@ -28,6 +28,10 @@ const REPORT: &str = include_str!("fixtures/antigravity_weekly_only.json");
 /// Long enough for a debug program on a busy runner.
 const PATIENT: Duration = Duration::from_secs(20);
 
+/// The limit for a program that never answers. A cold start in Windows, checked
+/// by its virus scanner, has to fit in it.
+const SLOW: Duration = Duration::from_secs(8);
+
 /// Several times a helper's beat.
 const BEATS: Duration = Duration::from_millis(400);
 
@@ -245,10 +249,12 @@ async fn a_slow_program_is_stopped_with_its_helper() {
         .with("never-answers", "")
         .with("leaves-helper", "");
     assert_eq!(
-        computer.read(Duration::from_secs(3)).await,
+        computer.read(SLOW).await,
         Err(problem(ClientProblem::TimedOut))
     );
-    assert!(!beats_on(&computer.tools().join("left-behind")).await);
+    let helper = computer.tools().join("left-behind");
+    assert!(helper.exists(), "the helper never started");
+    assert!(!beats_on(&helper).await);
 }
 
 /// The accepted plan: after a run every process it started is ended, and no
@@ -299,8 +305,8 @@ fn the_program_runs_every_fifteen_minutes_or_thirty_to_save_battery() {
 /// The accepted plan: one run at a time.
 #[tokio::test]
 async fn two_reads_never_overlap() {
-    let computer = Computer::new().with("never-answers", "");
-    let adapter = computer.adapter(Duration::from_secs(3));
+    let computer = Computer::new().with("takes-turns", "");
+    let adapter = computer.adapter(PATIENT);
     let read = || {
         let context = ReadContext {
             attempt_id: ConnectionAttemptId::generate(),
@@ -310,9 +316,9 @@ async fn two_reads_never_overlap() {
         async move { adapter.read_quota(&binding(), context).await }
     };
     let (first, second) = tokio::join!(read(), read());
-    assert_eq!(first, Err(problem(ClientProblem::TimedOut)));
-    assert_eq!(second, Err(problem(ClientProblem::TimedOut)));
-    assert_eq!(computer.runs().len(), 1);
+    assert!(first.is_ok() && second.is_ok(), "{first:?} {second:?}");
+    let turns = std::fs::read_to_string(computer.tools().join("turns")).expect("turns");
+    assert_eq!(turns, "in out in out ");
 }
 
 /// The accepted plan: Google's real program, signed out, says so to Quota and

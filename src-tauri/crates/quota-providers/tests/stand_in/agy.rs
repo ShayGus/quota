@@ -50,6 +50,11 @@ fn usage(program: &Path, folder: &Path) -> ExitCode {
             std::thread::sleep(BEAT);
         }
     }
+    if folder.join("takes-turns").exists() {
+        append(&folder.join("turns"), "in ");
+        std::thread::sleep(20 * BEAT);
+        append(&folder.join("turns"), "out ");
+    }
     if folder.join("never-answers").exists() {
         std::thread::sleep(Duration::from_secs(600));
     }
