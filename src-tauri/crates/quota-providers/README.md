@@ -1,8 +1,8 @@
 # quota-providers
 
 Provider connectors for Quota. Each connector reads its provider's quota source through a
-bounded HTTP boundary and normalises the payload into
-`quota_domain::quota::window::QuotaWindow` values.
+bounded HTTP boundary, or by running the provider's own program, and normalises the
+payload into `quota_domain::quota::window::QuotaWindow` values.
 
 No connector starts a conversation, a turn, or a tool call. None writes to, refreshes, or
 rotates an externally owned credential. None makes an inference or a model call to obtain
@@ -191,6 +191,22 @@ Reads the plan's usage over the billing cycle with the sign-in the Cursor app ke
 SQLite state store (`cursor::app`), opened read-only on every read and never written; the
 token is never refreshed. The account is the token's subject (`decode::jwt`). Endpoints
 and fields are in [the provider reference](../../../docs/providers.md#cursor).
+
+## Google Antigravity
+
+Runs Google's own program, `agy usage --json`, and decodes its answer (`antigravity`). The
+program holds the sign-in, and nothing here opens it. `places` finds the program, `home`
+makes the empty home a run gets, `run` starts it and ends everything it started, and
+`wire` and `mapping` read the report. How a run works and what each field means are in
+[the provider reference](../../../docs/providers.md#google-antigravity).
+
+The tests in `tests/antigravity_program.rs` run a stand-in for the program,
+`tests/stand_in/agy.rs`, which only a build with `test-fixtures` compiles. One ignored
+test runs the real program, signed out, on a computer that has it on `PATH`:
+
+```sh
+cargo test -p quota-providers --test antigravity_program -- --ignored
+```
 
 ## Ollama Cloud
 

@@ -33,6 +33,8 @@ const IMAGES = [
   ["wizard-connect.png", "wizard-connect.png"],
   ["wizard-browser-code.png", "wizard-browser-code.png"],
   ["wizard-api-key.png", "wizard-api-key-light.png"],
+  ["wizard-antigravity.png", "wizard-antigravity.png"],
+  ["antigravity-card.png", "antigravity-card.png"],
   ["wizard-verify.png", "wizard-verify.png"],
   ["settings-general.png", "settings-general.png"],
   ["settings-accounts.png", "settings-accounts.png"],

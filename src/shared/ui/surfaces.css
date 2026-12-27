@@ -298,6 +298,18 @@
   margin-top: 7px;
 }
 
+/* What to do in a provider's own program before Connect works. */
+.program-steps {
+  margin: 7px 0 0;
+  padding-left: 18px;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.program-steps code {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
 .checkline {
   display: flex;
   gap: 8px;

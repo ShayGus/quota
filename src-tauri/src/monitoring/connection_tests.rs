@@ -62,6 +62,29 @@ fn terminal_failures_report_and_log_a_sanitized_reason() {
     std::fs::remove_file(path).expect("the log can be removed");
 }
 
+/// The accepted plan for Google Antigravity: a program that is missing, too old,
+/// signed out or too slow each says its own next step.
+#[test]
+fn each_problem_of_a_providers_program_says_its_own_next_step() {
+    for (problem, next_step) in [
+        (ClientProblem::Missing, "Install it"),
+        (ClientProblem::Outdated, "Run agy update in a terminal"),
+        (
+            ClientProblem::SignedOut,
+            "Run agy in a terminal and sign in",
+        ),
+        (ClientProblem::TimedOut, "Press Connect to try again"),
+    ] {
+        let CommandError::ProviderRefused { reason } = attempt_error(&ProviderError::Client {
+            program: "agy",
+            problem,
+        }) else {
+            panic!("{problem:?} is told in words");
+        };
+        assert!(reason.contains(next_step), "{problem:?}: {reason}");
+    }
+}
+
 #[test]
 fn reporting_preserves_typed_recovery_and_cancellation() {
     for error in [

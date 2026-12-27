@@ -249,6 +249,7 @@ fn provider_name(provider: ProviderId) -> &'static str {
         ProviderId::Cursor => "Cursor",
         ProviderId::OllamaCloud => "Ollama Cloud",
         ProviderId::Typesafe => "TypeSafe",
+        ProviderId::Antigravity => "Google Antigravity",
         ProviderId::Fixture => "Fixture",
     }
 }

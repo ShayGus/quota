@@ -23,6 +23,10 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # Reads the Cursor app's sign-in from its SQLite state store, read-only.
 sqlx = { workspace = true }
+# Compares the version of Google's Antigravity program with the one Quota needs.
+semver = { workspace = true }
+# Holds the empty home Google's Antigravity program runs in, for one run.
+tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "process", "rt", "sync", "time"] }
 tracing = { workspace = true }
@@ -34,15 +38,28 @@ rustls = { version = "0.23.45", default-features = false, features = ["ring", "s
 # The operating system's credential store holds every credential Quota owns
 # itself: one store crate per system, behind keyring-core's common entry API.
 keyring-core = "1.0.0"
+# Ends every process a run of another program started: a process group, or a
+# job object in Windows. Its default features also start new sessions.
+process-wrap = { version = "10.0.2", default-features = false, features = ["creation-flags", "job-object", "kill-on-drop", "process-group", "tokio1"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1.1.0"
+# Names the creation flag process-wrap takes, at the version it uses.
+windows = { version = "0.62.2", features = ["Win32_System_Threading"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus-secret-service-keyring-store = { version = "1.0.1", default-features = false, features = ["rt-tokio-crypto-rust"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store = { version = "1.0.2", default-features = false, features = ["keychain"] }
+
+# Stands in for Google's Antigravity program in the adapter's tests.
+[[bin]]
+name = "agy-stand-in"
+path = "tests/stand_in/agy.rs"
+required-features = ["test-fixtures"]
+test = false
+doc = false
 
 [dev-dependencies]
 # The fixture adapter is a non-default feature, so the test profile selects it

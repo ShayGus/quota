@@ -62,13 +62,54 @@ pub enum ProviderError {
         /// A sanitized description.
         detail: String,
     },
+    /// The provider's own program on this computer, which the read runs, could
+    /// not give a reading.
+    #[error("the {program} program gave no reading: {problem:?}")]
+    Client {
+        /// The program's name, as a person types it.
+        program: &'static str,
+        /// What is wrong with it.
+        problem: ClientProblem,
+    },
+}
+
+/// Why a provider's own program gave no reading. Each has its own way out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClientProblem {
+    /// It is not installed where Quota looks.
+    Missing,
+    /// It is installed, but older than Quota needs.
+    Outdated,
+    /// Nobody is signed in to it.
+    SignedOut,
+    /// It did not answer in time.
+    TimedOut,
 }
 
 impl ProviderError {
     /// Whether the scheduler may retry this failure on its own.
     #[must_use]
     pub const fn is_retryable(&self) -> bool {
-        matches!(self, Self::Transient { .. } | Self::RateLimited { .. })
+        matches!(
+            self,
+            Self::Transient { .. }
+                | Self::RateLimited { .. }
+                | Self::Client {
+                    problem: ClientProblem::TimedOut,
+                    ..
+                }
+        )
+    }
+
+    /// Whether readings stop until the person renews the sign-in, or puts the
+    /// program that holds it in order.
+    #[must_use]
+    pub const fn needs_reconnect(&self) -> bool {
+        match self {
+            Self::Authentication => true,
+            Self::Client { problem, .. } => !matches!(problem, ClientProblem::TimedOut),
+            _ => false,
+        }
     }
 
     /// A stable, non-identifying code for logs.
@@ -83,6 +124,12 @@ impl ProviderError {
             Self::InvalidData { .. } => "invalid_data",
             Self::Cancelled => "cancelled",
             Self::Blocked { .. } => "blocked",
+            Self::Client { problem, .. } => match problem {
+                ClientProblem::Missing => "client_missing",
+                ClientProblem::Outdated => "client_outdated",
+                ClientProblem::SignedOut => "client_signed_out",
+                ClientProblem::TimedOut => "client_timed_out",
+            },
         }
     }
 }
@@ -350,5 +397,24 @@ mod tests {
         let blocked = ProviderError::Blocked { detail: "x".into() };
         assert!(!blocked.is_retryable(), "a bot check is never retried into");
         assert_eq!(blocked.diagnostic_code(), "blocked");
+    }
+
+    /// The accepted plan for Google Antigravity: only a slow program is tried
+    /// again as it is; the others wait for the person to put it in order.
+    #[test]
+    fn a_program_waits_for_the_person_unless_it_was_only_slow() {
+        for (problem, waits) in [
+            (ClientProblem::Missing, true),
+            (ClientProblem::Outdated, true),
+            (ClientProblem::SignedOut, true),
+            (ClientProblem::TimedOut, false),
+        ] {
+            let error = ProviderError::Client {
+                program: "agy",
+                problem,
+            };
+            assert_eq!(error.needs_reconnect(), waits, "{problem:?}");
+            assert_eq!(error.is_retryable(), !waits, "{problem:?}");
+        }
     }
 }

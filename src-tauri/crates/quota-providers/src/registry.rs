@@ -11,6 +11,7 @@ use std::sync::Arc;
 use quota_core::ports::{ProviderAdapter, ProviderError, SecretStore};
 use quota_domain::provider::ProviderId;
 
+use crate::antigravity::AntigravityAdapter;
 use crate::claude::ClaudeAdapter;
 use crate::codex::CodexAdapter;
 use crate::cursor::CursorAdapter;
@@ -51,6 +52,7 @@ impl ProviderRegistry {
                 Arc::new(CursorAdapter::new()?),
                 Arc::new(OllamaAdapter::new(Arc::clone(&secrets))?),
                 Arc::new(TypesafeAdapter::new(Arc::clone(&secrets))?),
+                Arc::new(AntigravityAdapter::new()),
             ],
             secrets,
         })
@@ -130,6 +132,7 @@ mod tests {
             ProviderId::Cursor,
             ProviderId::OllamaCloud,
             ProviderId::Typesafe,
+            ProviderId::Antigravity,
         ] {
             let adapter = registry.provider(id).expect("a compiled adapter exists");
             assert_eq!(adapter.provider_id(), id);

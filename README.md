@@ -23,9 +23,9 @@ one small window, with when each resets and how recently it was checked.
   </tr>
 </table>
 
-- **Every subscription in one place**: Codex, Claude, Cursor, OpenCode Go, OpenRouter,
-  Z.ai, MiniMax, Kimi, Ollama Cloud, Grok, Muse Code and TypeSafe, with as many accounts
-  of each as you have.
+- **Every subscription in one place**: Codex, Claude, Cursor, Google Antigravity, OpenCode
+  Go, OpenRouter, Z.ai, MiniMax, Kimi, Ollama Cloud, Grok, Muse Code and TypeSafe, with as
+  many accounts of each as you have.
 - **Closest to running out first**: cards are ordered by remaining allowance, and the
   Attention filter shows only the accounts that need something from you.
 - **Alerts before you hit a limit**: optional notifications at 20%, 10% and 0% left, and

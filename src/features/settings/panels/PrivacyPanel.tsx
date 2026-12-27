@@ -36,7 +36,7 @@ function facts(): readonly (readonly [string, string])[] {
     ],
     [
       "Your sign-ins stay protected",
-      `API keys and browser sign-ins are kept in ${credentialStoreName()}. Sign-ins from apps you already use, such as Codex, Claude Code or Cursor, are only read, never changed, and removing an account here does not sign you out of them.`,
+      `API keys and browser sign-ins are kept in ${credentialStoreName()}. Sign-ins from apps you already use, such as Codex, Claude Code or Cursor, are only read, never changed, and removing an account here does not sign you out of them. Google Antigravity keeps its own sign-in, and Quota only asks it for your usage.`,
     ],
     ["Your work stays yours", "Quota never reads your conversations, prompts, or files."],
   ];

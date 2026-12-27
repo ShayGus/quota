@@ -3,6 +3,7 @@
  */
 import { expect, test } from "./harness";
 import {
+  antigravityAccount,
   overviewAccounts,
   scenario,
   typeSafeAccount,
@@ -113,6 +114,18 @@ test.describe("popover", () => {
       scenario("overview", { accounts: [...overviewAccounts(), unavailableAccount()] }),
     );
     await expect(host.page.getByRole("article")).toHaveCount(8);
+  });
+
+  // The accepted plan for Google Antigravity: each group of models keeps its own
+  // limits, and none is shown as the whole account's.
+  test("a Google Antigravity card shows the limits of each group of models", async ({
+    open,
+  }) => {
+    const host = await open(scenario("overview", { accounts: [antigravityAccount()] }));
+    const card = host.page.getByLabel(/Google Antigravity Google AI Pro allowance/);
+    await expect(card).toContainText("Gemini Models");
+    await expect(card).toContainText("Claude and GPT models");
+    await host.screenshotFull("antigravity-card");
   });
 
   test("a TypeSafe credit balance shows what is left and the first credit to expire", async ({

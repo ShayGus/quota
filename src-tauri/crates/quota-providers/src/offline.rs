@@ -14,8 +14,8 @@ use quota_domain::quota::window::QuotaWindow;
 
 use crate::decode::{self, DecodedUsage};
 use crate::{
-    claude, codex, cursor, grok, kimi, minimax, muse, ollama, opencode_go, openrouter, typesafe,
-    zai,
+    antigravity, claude, codex, cursor, grok, kimi, minimax, muse, ollama, opencode_go, openrouter,
+    typesafe, zai,
 };
 
 /// A decoded payload, before an identity is attached.
@@ -169,6 +169,10 @@ fn decode_document(
                 .billing
                 .ok_or_else(|| unsupported("TypeSafe billing"))?;
             typesafe::mapping::decode(&billing, pool, received_at)?
+        }
+        ProviderId::Antigravity => {
+            let report = offline_shape::<antigravity::wire::Report>(document, "Antigravity usage")?;
+            antigravity::decode(&report, pool, received_at)?
         }
         ProviderId::Fixture => {
             return Err(ProviderError::UnsupportedSchema {

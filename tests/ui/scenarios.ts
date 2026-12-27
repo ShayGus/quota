@@ -173,6 +173,33 @@ export function typeSafeAccount(): AccountSnapshot {
 }
 
 /**
+ * What Google Antigravity reports on a plan with both limits: a five-hour and a
+ * weekly share for each group of models, under Google's own names for them.
+ */
+export function antigravityWindows(): AccountSnapshot["windows"] {
+  return (
+    [
+      ["Gemini Models", 42, 98],
+      ["Claude and GPT models", 100, 71],
+    ] as const
+  ).flatMap(([label, session, weekly]) =>
+    sessionAndWeekly(label, session, weekly).map((reading) => ({
+      ...reading,
+      scope: { resource: `group ${label}`, label },
+      source: "documented_cli_protocol" as const,
+    })),
+  );
+}
+
+/** One Google Antigravity account with every limit reported. */
+export function antigravityAccount(): AccountSnapshot {
+  return account("acct-antigravity", "antigravity", 9, antigravityWindows(), {
+    nickname: "Google AI Pro",
+    rank: 42,
+  });
+}
+
+/**
  * The README's overview: a Codex account running low, a Claude account with
  * room left, and an OpenRouter prepaid balance.
  */
@@ -262,6 +289,7 @@ export function providers(): RegisteredProvider[] {
       "claude",
       "open_code_go",
       "cursor",
+      "antigravity",
       "openrouter",
       "zai",
       "minimax",

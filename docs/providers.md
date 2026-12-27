@@ -94,6 +94,42 @@ Every window runs over the billing cycle. A plan's included usage is two shares,
 own models and other models, or one total on an older answer; on-demand spend is a spend
 cap, not included quota.
 
+## Google Antigravity
+
+| Property                  | Value                                                                                                                                                                                              |
+| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Access method             | Runs `agy usage --json`, the command [Google documents](https://antigravity.google/docs/overview/?tab=cli) for scripts, in Antigravity CLI 1.5.22 or later. Quota makes no request of its own.     |
+| Identity source           | None. The report names no account and no plan, so the connection is shown as "Antigravity sign-in" and the person names it.                                                                        |
+| Credential path and owner | Antigravity CLI owns it, in the system credential store or in its own file under `<user profile>/.gemini`. Quota checks only whether that file exists; it never opens, copies or renews it.        |
+| Response fields           | `command.data.groups[]`: `name`, and `buckets[]` with `window` (`5h` or `weekly`), `remaining_fraction` (the share left, 0 to 1) and `reset_time`.                                                 |
+| Polling cadence           | 900 s, 1800 s with the battery saver, one run at a time                                                                                                                                            |
+| Multi-account support     | SingleProfile: the account the program is signed in to. A change of account in the program cannot be told apart, because the report names none.                                                    |
+| Live verification         | The signed-out answer was read from version 1.6.4 on Linux. A signed-in answer has not been read yet: the fixtures follow reports of version 1.5.25 that its users published in its issue tracker. |
+| Undocumented-schema risk  | Low to medium. The command is documented; its fields are not listed one by one. An answer in another form is reported as unsupported, never as a number.                                           |
+
+Each group of models has its own limits and becomes its own scope, under Google's name for
+it; none is presented as the whole account. A bucket without a share stays unknown, never
+zero, and a reset at the Unix epoch, which the program writes for a period that has not
+started, is no reset. A plan with a weekly limit only is a complete reading.
+
+How a run works:
+
+- The program is looked for on `PATH`, then in `%LOCALAPPDATA%\agy\bin` on Windows and
+  `~/.local/bin` elsewhere. `agy --version` is checked first, because an older version
+  takes `usage` for a prompt.
+- It runs in a new empty home (`HOME`, and `USERPROFILE` on Windows) that is removed
+  afterwards, so the tool servers the person configured do not start. An empty
+  `.gemini/antigravity-unified-session` is added when the person's home has one: the
+  program needs it to look in the system credential store.
+- When that home reads as signed out and the person's own home holds the program's sign-in
+  file, the program runs once more in the person's home.
+- There is no window, no input and no self-update, and a run ends after 25 seconds.
+- Every process a run started is ended with it: a job object on Windows, a process group
+  elsewhere. A process that moves itself to another group on Linux or macOS escapes this.
+
+Out of scope: a copy inside WSL read from Quota on Windows, several Google accounts, work,
+school and Google Cloud plans, the Gemini app's limits, and Gemini API billing.
+
 ## Ollama Cloud
 
 | Property                  | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
