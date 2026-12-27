@@ -53,7 +53,8 @@ const END = "\uE010";
 const BACKSPACE = "\uE003";
 
 /** Whose networks these are; unset on a computer someone uses. */
-const NETWORKS = process.env["QUOTA_TEST_NETWORKS"];
+const NETWORKS = process.env["QUOTA_TEST_NETWORKS"] ?? "";
+const MAY_OPEN = ["made-up", "disposable"].includes(NETWORKS);
 
 let world: Sandbox;
 let tailscale: StandIn;
@@ -224,7 +225,7 @@ function setUpEarlier(login: string | null): number {
   return Number(port);
 }
 
-describe.skipIf(NETWORKS === undefined)("setting up a phone", () => {
+describe.skipIf(!MAY_OPEN)("setting up a phone", () => {
   it("opens the local network address with one scan and the code, until removed", async () => {
     let app = await start();
     const off = await waitFor("the switch", () =>

@@ -7,7 +7,8 @@
 )]
 
 use quota_contracts::{
-    CommandError, PhoneAddress, PhonePageSettings, PhonePageStatus, PhonePairingCode,
+    CommandError, PhoneAddress, PhoneAddressKind, PhonePageSettings, PhonePageStatus,
+    PhonePairingCode,
 };
 use tauri::State;
 
@@ -79,8 +80,9 @@ pub async fn phone_addresses(
 #[tauri::command]
 #[specta::specta]
 pub async fn phone_address_answers(
+    kind: PhoneAddressKind,
     url: String,
     state: State<'_, AppState>,
 ) -> Result<bool, CommandError> {
-    Ok(state.phone_page.answers_at(&url).await)
+    Ok(state.phone_page.answers_at(kind, &url).await)
 }

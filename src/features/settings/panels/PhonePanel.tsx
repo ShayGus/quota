@@ -34,7 +34,7 @@ export interface PhoneActions {
   readonly save: (settings: PhonePageSettings) => Promise<PhonePageStatus | string>;
   readonly addresses: () => Promise<readonly PhoneAddress[] | null>;
   /** Whether the page answers at one of those addresses now. */
-  readonly answers: (url: string) => Promise<boolean>;
+  readonly answers: (address: PhoneAddress) => Promise<boolean>;
   readonly startPairing: () => Promise<PhonePairingCode | null>;
   readonly cancelPairing: () => Promise<boolean>;
   readonly remove: (phoneId: string) => Promise<PhonePageStatus | null>;
@@ -206,7 +206,7 @@ export function PhonePanel({
       }
     }
     const mine = ++attempt.current;
-    const answers = await actions.answers(latestPick.current.url);
+    const answers = await actions.answers(latestPick.current);
     if (mine !== attempt.current) {
       return;
     }

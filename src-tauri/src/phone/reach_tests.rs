@@ -5,7 +5,8 @@
 //! and answers to no name but its own. From its review: a page an earlier
 //! version left on stays on this computer until then, a public address of the
 //! computer never answers, a port another program has on one network is taken,
-//! and a QR code holds an address that answers. Kept from the plan before it: a
+//! a QR code holds an address Quota itself answers at, and a change of the
+//! settings takes the page from no phone that has it. Kept from the plan before it: a
 //! taken port does not stop a first setup, and a saved sign-in limit stays in
 //! force until it is removed.
 
@@ -15,6 +16,7 @@ use std::sync::Arc;
 use chrono::Duration;
 use quota_contracts::{PhoneAddressKind, PhonePageState};
 use quota_core::ports::StoredPhone;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
 
 use super::addresses::{Tailnet, networks};
@@ -53,6 +55,11 @@ async fn ask(site: &server::Site, sent: &str, visitor: [u8; 4], here: [u8; 4]) -
 #[tokio::test]
 #[ignore = "opens a port on every network; tools/made-up-networks.sh gives it made-up ones"]
 async fn a_page_left_on_stays_on_this_computer_until_an_address_is_picked() {
+    let networks_are = std::env::var("QUOTA_TEST_NETWORKS").unwrap_or_default();
+    assert!(
+        ["made-up", "disposable"].contains(&networks_are.as_str()),
+        "this would open a port on your networks; run it with tools/made-up-networks.sh"
+    );
     let fixture = Fixture::serving(None).await;
     let mut settings = fixture.service.status().await.unwrap().settings;
     let elsewhere = (networks().first().unwrap().address, fixture.port);
@@ -147,7 +154,7 @@ async fn a_port_another_program_has_on_one_network_is_taken() {
 }
 
 #[tokio::test]
-async fn an_address_counts_as_answering_only_when_this_page_answers_there() {
+async fn an_address_counts_as_answering_only_when_quota_answers_there() {
     let fixture = Fixture::serving(None).await;
     let at = format!("127.0.0.1:{}", fixture.port);
     assert!(server::answers(&at, HOST).await);
@@ -158,16 +165,102 @@ async fn an_address_counts_as_answering_only_when_this_page_answers_there() {
     drop(closed);
     assert!(!server::answers(&gone, HOST).await);
 
-    // One this computer had when it was listed, and has no longer.
-    let left = format!("http://203.0.113.5:{}/", fixture.port);
-    assert!(!fixture.service.answers_at(&left).await);
-    // Only a proxy of the person's own knows whether this one answers.
-    assert!(
-        fixture
-            .service
-            .answers_at(&format!("https://{HOST}/"))
-            .await
-    );
+    // Another program can refuse in the same words, and is not Quota.
+    let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let there = other.local_addr().unwrap().to_string();
+    let refuse = async {
+        let (mut visitor, _) = other.accept().await.unwrap();
+        // Read whole: closing with bytes unread would reset the connection.
+        http::read_request(&mut visitor).await.unwrap();
+        let answer = b"HTTP/1.1 401 Unauthorized\r\n\r\n{\"error\":\"unpaired\"}";
+        visitor.write_all(answer).await.unwrap();
+    };
+    let ((), answered) = tokio::join!(refuse, server::answers(&there, HOST));
+    assert!(!answered);
+}
+
+#[tokio::test]
+async fn an_address_this_computer_lost_does_not_answer_because_it_was_typed_too() {
+    let fixture = Fixture::serving(None).await;
+    // Reserved for documentation, so no computer has it.
+    let lost = format!("http://203.0.113.5:{}/", fixture.port);
+    let mut settings = fixture.service.status().await.unwrap().settings;
+    settings.host_names = vec![lost.clone()];
+    fixture.service.save(settings).await.unwrap();
+    for (kind, answers) in [
+        (PhoneAddressKind::LocalNetwork, false),
+        (PhoneAddressKind::TailscaleName, false),
+        (PhoneAddressKind::TailscaleAddress, false),
+        // Only a proxy of the person's own knows whether this one does.
+        (PhoneAddressKind::Own, true),
+    ] {
+        assert_eq!(fixture.service.answers_at(kind, &lost).await, answers);
+    }
+}
+
+#[tokio::test]
+async fn a_save_in_place_finishes_the_visit_under_way_by_the_new_settings() {
+    let fixture = Fixture::serving(Some(LOGIN)).await;
+    let mut visit = TcpStream::connect(("127.0.0.1", fixture.port))
+        .await
+        .unwrap();
+    let head = format!("GET / HTTP/1.1\r\nHost: {HOST}\r\n");
+    visit.write_all(head.as_bytes()).await.unwrap();
+    // Lets the page take the visit before the settings change.
+    assert_eq!(fixture.read("").await, 403);
+
+    let settings = fixture.service.status().await.unwrap().settings;
+    let saved = fixture.service.save(settings).await.unwrap();
+    assert_eq!(saved.state, PhonePageState::Serving);
+    fixture.service.remove_login_limit().await.unwrap();
+
+    visit.write_all(b"\r\n").await.unwrap();
+    let mut answer = String::new();
+    visit.read_to_string(&mut answer).await.unwrap();
+    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+}
+
+/// The other program is on an address only Linux and Windows have, and keeps
+/// the page from ever opening on the networks of whoever runs this.
+#[cfg(any(windows, target_os = "linux"))]
+#[tokio::test]
+async fn a_page_that_cannot_open_every_network_stays_on_this_computer() {
+    let fixture = Fixture::serving(None).await;
+    let other = TcpSocket::new_v4().unwrap();
+    other
+        .bind((Ipv4Addr::new(127, 0, 0, 2), fixture.port).into())
+        .unwrap();
+    // A proxy's connection, open while the page moves.
+    let _visit = TcpStream::connect(("127.0.0.1", fixture.port))
+        .await
+        .unwrap();
+    assert_eq!(fixture.read("").await, 401);
+
+    let mut settings = fixture.service.status().await.unwrap().settings;
+    settings.every_network = true;
+    fixture.service.save(settings).await.unwrap_err();
+    let kept = fixture.service.status().await.unwrap();
+    assert_eq!(kept.state, PhonePageState::Serving);
+    assert!(!kept.settings.every_network);
+    assert_eq!(fixture.read("").await, 401);
+}
+
+/// Opening every network on the port the page has starts with this.
+#[tokio::test]
+async fn a_page_that_stops_ends_its_visits_and_frees_its_port() {
+    let fixture = Fixture::serving(None).await;
+    let mut visit = TcpStream::connect(("127.0.0.1", fixture.port))
+        .await
+        .unwrap();
+    assert_eq!(fixture.read("").await, 401);
+    let server = fixture.service.running.lock().await.server.take().unwrap();
+    server.stop().await;
+    assert!(server::is_unused(fixture.port));
+    // At once, long before the page gives up on a visitor who says nothing.
+    let ended = visit.read_u8();
+    let at_once = std::time::Duration::from_secs(2);
+    let ended = tokio::time::timeout(at_once, ended).await.unwrap();
+    ended.unwrap_err();
 }
 
 #[tokio::test]

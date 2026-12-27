@@ -22,7 +22,7 @@ const SUITE = [
 const canMakeUp =
   process.platform === "linux" &&
   spawnSync("sh", [NETWORKS, "true"], { stdio: "inherit" }).status === 0;
-if (!canMakeUp && process.env.QUOTA_TEST_NETWORKS === undefined) {
+if (!canMakeUp && process.env.QUOTA_TEST_NETWORKS !== "disposable") {
   if (process.env.CI !== undefined) {
     console.error("No made-up networks here, so the phone journeys cannot run.");
     process.exit(1);

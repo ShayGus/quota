@@ -26,7 +26,7 @@ use quota_contracts::{
 use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError};
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use tokio::task::JoinHandle;
 
 use addresses::{Tailnet, Tailscale};
@@ -61,7 +61,27 @@ pub struct PhonePageService {
 struct Running {
     config: PhonePageConfig,
     state: PhonePageState,
-    server: Option<JoinHandle<()>>,
+    /// Open on the port and the networks `config` names.
+    server: Option<Server>,
+}
+
+struct Server {
+    /// What it answers from. Dropping this stops it.
+    site: watch::Sender<Arc<server::Site>>,
+    task: JoinHandle<()>,
+}
+
+impl Server {
+    /// Its port is free afterwards.
+    async fn stop(self) {
+        drop(self.site);
+        if let Err(error) = self.task.await {
+            tracing::warn!(
+                panicked = error.is_panic(),
+                "the phone page's server failed"
+            );
+        }
+    }
 }
 
 impl std::fmt::Debug for PhonePageService {
@@ -113,7 +133,8 @@ impl PhonePageService {
     /// Saves new settings, then starts, moves, or stops the page to match.
     ///
     /// # Errors
-    /// `ValidationFailed` for an address or port that cannot work.
+    /// `ValidationFailed` for an address or port that cannot work. The page
+    /// then stays as it was.
     pub async fn save(
         &self,
         requested: PhonePageSettings,
@@ -168,12 +189,16 @@ impl PhonePageService {
         addresses::all(&addresses::networks(), &self.tailnet, &config).await
     }
 
-    /// Whether the page answers at `url`, one of [`Self::addresses`], now. An
-    /// address the person typed leads through a proxy of theirs, so nothing
-    /// here can tell.
-    pub async fn answers_at(&self, url: &str) -> bool {
+    /// Whether the page answers at `url`, listed as `kind` by
+    /// [`Self::addresses`], now. An address the person typed leads through a
+    /// proxy of theirs, so nothing here can tell.
+    pub async fn answers_at(&self, kind: PhoneAddressKind, url: &str) -> bool {
         let listed = self.addresses().await;
-        let Some(picked) = listed.iter().find(|address| address.url == url) else {
+        // By its kind too: one this computer has lost can be a typed one still.
+        let Some(picked) = listed
+            .iter()
+            .find(|address| address.kind == kind && address.url == url)
+        else {
             return false;
         };
         // The number the name stands for. This computer may not look Tailscale's
@@ -277,42 +302,73 @@ impl PhonePageService {
         &self,
         running: &mut Running,
         config: PhonePageConfig,
-        held: Option<TcpListener>,
+        mut held: Option<TcpListener>,
     ) -> Result<(), CommandError> {
-        self.repository
-            .save_config(&config)
-            .await
-            .map_err(|error| persistence(&error))?;
+        if config.enabled && running.server.is_some() && !same_place(&running.config, &config) {
+            // Paired phones know the old place, so it is given up only for one
+            // that opened. On the same port it has to close first.
+            if config.port == running.config.port
+                && let Some(server) = running.server.take()
+            {
+                server.stop().await;
+            }
+            match server::listen(config.port, config.every_network) {
+                Ok(listener) => held = Some(listener),
+                Err(error) => {
+                    self.reopen(running);
+                    let reason = settings::listen_failure(&error, config.port);
+                    return Err(invalid("port", &reason));
+                }
+            }
+        }
+        if let Err(error) = self.repository.save_config(&config).await {
+            drop(held);
+            self.reopen(running);
+            return Err(persistence(&error));
+        }
         self.apply(running, config, held).await;
         Ok(())
     }
 
-    /// Stops the running server, then starts one for `config` if it asks, on
-    /// `held` when its port is open already.
+    /// Opens the page again where it was, after a move that failed closed it.
+    fn reopen(&self, running: &mut Running) {
+        if running.server.is_none() && running.state == PhonePageState::Serving {
+            let config = running.config.clone();
+            running.state = self.open(&mut running.server, &config, None);
+        }
+    }
+
+    /// Makes the page match `config`, on `held` when its port is open already.
+    /// A server that is in the right place stays open and answers by `config`.
     async fn apply(
         &self,
         running: &mut Running,
         config: PhonePageConfig,
         held: Option<TcpListener>,
     ) {
-        if let Some(server) = running.server.take() {
-            server.abort();
-            // The port is free only once the task has dropped its listener, so
-            // this waits for that end, which an abort reports as an error.
-            drop(server.await);
-        }
         // A code belongs to the settings it was shown beside.
         self.pairing.lock().await.cancel();
-        running.state = PhonePageState::Off;
-        if config.enabled {
-            running.state = self.open(&mut running.server, &config, held);
+        match &running.server {
+            Some(server) if config.enabled && same_place(&running.config, &config) => {
+                server.site.send_replace(self.site(config.clone()));
+            }
+            _ => {
+                if let Some(server) = running.server.take() {
+                    server.stop().await;
+                }
+                running.state = if config.enabled {
+                    self.open(&mut running.server, &config, held)
+                } else {
+                    PhonePageState::Off
+                };
+            }
         }
         running.config = config;
     }
 
     fn open(
         &self,
-        server: &mut Option<JoinHandle<()>>,
+        server: &mut Option<Server>,
         config: &PhonePageConfig,
         held: Option<TcpListener>,
     ) -> PhonePageState {
@@ -332,17 +388,29 @@ impl PhonePageService {
         }
     }
 
-    fn start(&self, listener: TcpListener, config: PhonePageConfig) -> JoinHandle<()> {
-        let site = server::Site {
+    fn start(&self, listener: TcpListener, config: PhonePageConfig) -> Server {
+        let (site, answered_from) = watch::channel(self.site(config));
+        Server {
+            site,
+            task: tokio::spawn(server::serve(listener, answered_from)),
+        }
+    }
+
+    fn site(&self, config: PhonePageConfig) -> Arc<server::Site> {
+        Arc::new(server::Site {
             config,
             repository: self.repository.clone(),
             source: self.source.clone(),
             clock: self.clock.clone(),
             pairing: self.pairing.clone(),
             tailnet: self.tailnet.clone(),
-        };
-        tokio::spawn(server::serve(listener, Arc::new(site)))
+        })
     }
+}
+
+/// Whether one listener serves both.
+fn same_place(one: &PhonePageConfig, other: &PhonePageConfig) -> bool {
+    one.port == other.port && one.every_network == other.every_network
 }
 
 /// A test-only way to put a stand-in where the Tailscale program is.

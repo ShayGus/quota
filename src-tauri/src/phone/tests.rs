@@ -152,7 +152,7 @@ impl Fixture {
         .await
     }
 
-    async fn read(&self, cookie: &str) -> u16 {
+    pub(super) async fn read(&self, cookie: &str) -> u16 {
         self.send(
             "GET /api/snapshot",
             &[&format!("Host: {HOST}"), &format!("Cookie: {cookie}")],
@@ -220,12 +220,16 @@ async fn a_taken_port_is_reported_and_turning_the_page_off_closes_it() {
     let mut settings = fixture.service.status().await.unwrap().settings;
 
     settings.port = taken.local_addr().unwrap().port();
-    let moved = fixture.service.save(settings.clone()).await.unwrap();
+    let refused = fixture.service.save(settings.clone()).await;
     assert!(
-        matches!(moved.state, PhonePageState::Failed { ref reason } if reason.contains("Another program")),
-        "{:?}",
-        moved.state
+        matches!(refused, Err(CommandError::ValidationFailed { ref reason, .. }) if reason.contains("Another program")),
+        "{refused:?}"
     );
+    // Paired phones still find the page where it was.
+    let kept = fixture.service.status().await.unwrap();
+    assert_eq!(kept.state, PhonePageState::Serving);
+    assert_eq!(kept.settings.port, fixture.port);
+    assert_eq!(fixture.read("").await, 401);
 
     drop(taken);
     let served = fixture.service.save(settings.clone()).await.unwrap();

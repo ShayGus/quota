@@ -16,7 +16,7 @@ use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError, StoredPhone};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpSocket, TcpStream};
-use tokio::sync::{Mutex, Semaphore};
+use tokio::sync::{Mutex, Semaphore, watch};
 use tokio::task::JoinSet;
 
 use super::addresses::Tailnet;
@@ -120,16 +120,33 @@ pub(super) async fn answers(at: &str, authority: &str) -> bool {
         .await
         .is_ok_and(|answer| {
             answer.is_ok_and(|answer| {
-                answer.starts_with("HTTP/1.1 401 ") && answer.contains(UNPAIRED)
+                answer.starts_with("HTTP/1.1 401 ")
+                    && answer.contains(&format!("\r\n{}: 1\r\n", http::MARKER))
+                    && answer.contains(UNPAIRED)
             })
         })
 }
 
-/// Answers connections until the task is stopped. Stopping it stops every
-/// answer in progress too, because the set owns them.
-pub(super) async fn serve(listener: TcpListener, site: Arc<Site>) {
-    let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
+/// Answers connections from the latest `site` until its sender is dropped, and
+/// has ended them all by then: Windows documents that one still open can keep
+/// the port from being opened again.
+pub(super) async fn serve(listener: TcpListener, site: watch::Receiver<Arc<Site>>) {
     let mut connections = JoinSet::new();
+    let mut stopped = site.clone();
+    tokio::select! {
+        () = accept(&listener, &site, &mut connections) => {}
+        _ = stopped.wait_for(|_| false) => {}
+    }
+    drop(listener);
+    connections.shutdown().await;
+}
+
+async fn accept(
+    listener: &TcpListener,
+    site: &watch::Receiver<Arc<Site>>,
+    connections: &mut JoinSet<()>,
+) {
+    let permits = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     loop {
         let Ok(permit) = permits.clone().acquire_owned().await else {
             return;
@@ -157,9 +174,13 @@ pub(super) async fn serve(listener: TcpListener, site: Arc<Site>) {
     }
 }
 
-async fn answer_connection(mut stream: TcpStream, ends: Ends, site: &Site) {
+async fn answer_connection(mut stream: TcpStream, ends: Ends, site: &watch::Receiver<Arc<Site>>) {
     let response = match http::read_request(&mut stream).await {
-        Ok(request) => site.answer(&request, ends).await,
+        Ok(request) => {
+            // Copied out: a change of the settings waits for a borrowed one.
+            let site = site.borrow().clone();
+            site.answer(&request, ends).await
+        }
         Err(Rejection::Status(status)) => Response::refusal(status, "bad_request"),
         Err(Rejection::Gone) => return,
     };

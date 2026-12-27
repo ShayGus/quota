@@ -212,6 +212,11 @@ test.describe("the phone settings", () => {
     await expect(page.getByRole("img", { name: /^QR code/ })).toHaveCount(0);
     await expect(page.getByLabel("Pairing code")).toHaveCount(0);
     expect(await host.callsTo("cancel_phone_pairing")).toHaveLength(1);
+    // The host tells a computer's own address from a typed one by its kind.
+    const asked = await host.callsTo("phone_address_answers");
+    expect(asked.map(({ args }) => args)).toEqual(
+      [NAME, LOCAL].map(({ kind, url }) => ({ kind, url })),
+    );
     await host.screenshot("settings-phone-silent");
 
     await page.getByRole("button", { name: "Try again" }).click();

@@ -223,7 +223,8 @@ the browser says it cannot open the page.
 
 **"Another program is using port 47823."** The number is the port the page had. Choose
 another under **Settings → Phone → Use another address or port**, then scan the new QR
-code: the port is part of the address.
+code: the port is part of the address. When it is the port you just entered that is taken,
+nothing changes, and paired phones still find the page where it was.
 
 ## The app
 
