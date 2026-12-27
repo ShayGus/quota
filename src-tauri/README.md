@@ -21,6 +21,7 @@ its own; every rule lives in `quota-domain` or `quota-core`.
 | `src/ipc/commands.rs` | Thin `#[tauri::command]` handlers.                                    |
 | `src/ipc/events.rs`   | `tauri_specta::Event` wrappers and the typed emit path.               |
 | `src/ipc/bindings.rs` | The one registry used both to mount handlers and to export bindings.  |
+| `src/phone/`          | The phone page's loopback server, pairing lock, and payload.          |
 | `src/platform/`       | Tray, popover window, and launch-at-login (`autostart.rs`) adapters.  |
 
 ## Lifecycle

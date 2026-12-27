@@ -336,6 +336,7 @@ export function scenario(
     readonly update?: FakeConfig["update"];
     readonly launchAtLogin?: boolean;
     readonly refuse?: FakeConfig["refuse"];
+    readonly phonePage?: FakeConfig["phonePage"];
   } = {},
 ): FakeConfig {
   const accounts = options.accounts ?? overviewAccounts();
@@ -349,5 +350,6 @@ export function scenario(
     connection: options.connection ?? null,
     update: options.update ?? null,
     refuse: options.refuse ?? {},
+    ...(options.phonePage === undefined ? {} : { phonePage: options.phonePage }),
   };
 }

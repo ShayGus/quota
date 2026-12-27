@@ -37,6 +37,8 @@ export interface Host {
   emit: (event: string, payload: unknown) => Promise<void>;
   /** Lets a started update install end, the way the faked host's script says. */
   finishUpdate: () => Promise<void>;
+  /** A phone uses the pairing code on screen. */
+  redeemPhoneCode: () => Promise<void>;
   /** The faked host's current snapshot and preferences. */
   hostState: () => Promise<{
     snapshot: FakeConfig["snapshot"];
@@ -143,6 +145,8 @@ export const test = base.extend<Fixtures>({
             payload,
           ] as const),
         finishUpdate: () => target.evaluate(() => window.__quotaFake?.finishUpdate()),
+        redeemPhoneCode: () =>
+          target.evaluate(() => window.__quotaFake?.redeemPhoneCode()),
         hostState: () =>
           target.evaluate(() => {
             const state = window.__quotaFake?.state();

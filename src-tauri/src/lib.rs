@@ -17,6 +17,7 @@ pub mod bootstrap_helpers;
 pub mod bug_report;
 mod file_log;
 pub mod ipc;
+pub mod phone;
 pub mod platform;
 pub mod provider_catalog;
 pub mod state;

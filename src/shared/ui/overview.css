@@ -420,16 +420,19 @@
   gap: 12px;
 }
 
-.card-foot button {
+.card-foot button,
+.card-foot a {
   font-size: 9px;
   display: flex;
   align-items: center;
   gap: 3px;
   color: var(--muted);
   padding: 5px 0;
+  text-decoration: none;
 }
 
-.card-foot button:hover {
+.card-foot button:hover,
+.card-foot a:hover {
   color: var(--accent);
 }
 

@@ -170,6 +170,29 @@ empty until you use it.
 **Stale** The last reading is old: monitoring is paused, the account is waiting on a
 provider's minimum interval or backoff, or the computer was offline or asleep.
 
+## The phone page
+
+**"Quota does not answer at this address."** The address your phone opened is not the one
+in **Settings → Phone → Address your phone opens**. Enter it there as the browser shows
+it.
+
+**"Quota shows this page to another Tailscale sign-in."** **Only this Tailscale sign-in**
+does not match the account your phone is signed in to Tailscale with. Correct it, or clear
+the field.
+
+**The code does not work.** A code works once, for ten minutes, and stops after five wrong
+tries. Saving a change in **Settings → Phone** ends it too. Choose **Pair a phone** for a
+new one.
+
+**The phone asks for a code again after pairing.** The page was opened with `http://`, or
+the browser clears cookies. Open the `https://` address, outside a private window.
+
+**"Your computer is not answering."** The computer is off or asleep, Quota is not running,
+or the phone is not on your private network. The page is the last one the phone received.
+
+**"Another program is using port 47823."** Choose another number under **Port** in
+**Settings → Phone**, then run `tailscale serve --bg` again with that number.
+
 ## The app
 
 **I closed Quota and it is still running.** Closing a window hides it to the tray. Use

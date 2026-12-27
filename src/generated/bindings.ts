@@ -231,6 +231,16 @@ name: string } | null) => typedError<null, CommandError>(__TAURI_INVOKE("confirm
 	/**  What changed, one plain sentence each. */
 	items: string[],
 } | null>("get_release_notes"),
+	/**  Reads whether the phone page is served, and which phones are paired. */
+	getPhonePage: () => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("get_phone_page")),
+	/**  Saves the phone page's settings and starts, moves, or stops it to match. */
+	savePhonePage: (settings: PhonePageSettings) => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("save_phone_page", { settings })),
+	/**  Issues a one-time code that pairs one phone. */
+	startPhonePairing: () => typedError<PhonePairingCode, CommandError>(__TAURI_INVOKE("start_phone_pairing")),
+	/**  Withdraws the code still waiting for a phone. */
+	cancelPhonePairing: () => typedError<null, CommandError>(__TAURI_INVOKE("cancel_phone_pairing")),
+	/**  Removes one paired phone, so its next request is refused. */
+	removePhone: (phoneId: string) => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone", { phoneId })),
 };
 
 /** Events */
@@ -1087,6 +1097,18 @@ export type OverviewWindowStateChangedPayload = {
 	state: OverviewWindowState,
 };
 
+/**  One paired phone. */
+export type PairedPhone = {
+	/**  The phone's identity, used to remove it. */
+	id: string,
+	/**  What kind of phone it is, such as `iPhone`. */
+	label: string,
+	/**  When it was paired. */
+	paired_at: string,
+	/**  When it last read the page. */
+	last_seen_at: string,
+};
+
 /**
  *  A credential the person pasted, such as an API key.
  * 
@@ -1141,6 +1163,160 @@ export type PersistenceStatusChangedPayload = {
 	app_instance_id: AppInstanceId,
 	/**  The current status. */
 	status: PersistenceStatus,
+};
+
+/**  One account, as a card draws it. */
+export type PhoneAccount = {
+	/**  An identity that means nothing outside this copy, such as `a1`. */
+	id: string,
+	/**  The provider. */
+	provider_id: ProviderId,
+	/**  The name to show, already replaced when names are hidden. */
+	name: string,
+	/**  The stable tie-break order. */
+	connection_ordinal: number,
+	/**  Whether this account is checked at all. */
+	monitoring_enabled: boolean,
+	/**  Where the connection stands. */
+	connection_state: ConnectionState,
+	/**  How the last check went. */
+	fetch_state: FetchState,
+	/**  When a reading was last accepted. */
+	last_success_at: string | null,
+	/**  Where the account ranks. */
+	order: PhoneOrder,
+	/**  Its limits. */
+	windows: PhoneWindow[],
+	/**  Its prepaid balance. */
+	balance: BalanceSummary | null,
+	/**  What its key spent. */
+	key_spend: KeySpend | null,
+	/**  Whether the card shows the key's spend limit. */
+	show_key_limit: boolean,
+	/**  The group it belongs to. */
+	group: PhoneGroupMembership | null,
+	/**  The provider's own usage page. */
+	usage_page: string | null,
+};
+
+/**  One provider account that holds several keys. */
+export type PhoneGroup = {
+	/**  An identity that means nothing outside this copy, such as `g1`. */
+	id: string,
+	/**  The provider. */
+	provider_id: ProviderId,
+	/**  The name to show, already replaced when names are hidden. */
+	name: string,
+	/**  Its accounts, in this copy's identities. */
+	account_ids: string[],
+	/**  What its keys spent together. */
+	key_spend: KeySpend | null,
+	/**  Whether the card shows that. */
+	spend_shown: boolean,
+	/**  The provider's own usage page. */
+	usage_page: string | null,
+};
+
+/**  An account's place in a group. */
+export type PhoneGroupMembership = {
+	/**  The group's identity in this copy. */
+	id: string,
+	/**  Whether the group's card shows this key. */
+	key_shown: boolean,
+};
+
+/**  Where an account ranks, or why it does not. */
+export type PhoneOrder = 
+/**  The lowest remaining percentage. */
+{ kind: "ranked"; 
+/**  The unrounded value. */
+remaining_percent: Percent } | 
+/**  No comparable percentage exists. */
+{ kind: "unranked"; 
+/**  Why. */
+reason: UnrankedReason };
+
+/**  The whole copy one phone receives. */
+export type PhonePage = {
+	/**  When the host built this copy. */
+	generated_at: string,
+	/**  Whether scheduled checks are paused. */
+	monitoring_paused: boolean,
+	/**  Rings or bars, as on the computer. */
+	indicator_style: IndicatorStyle,
+	/**  The order accounts are listed in. */
+	account_sort: AccountSort,
+	/**  The arranged order, by the identities in this copy. */
+	account_order: string[],
+	/**  Every account. */
+	accounts: PhoneAccount[],
+	/**  Provider accounts that hold several keys. */
+	groups: PhoneGroup[],
+};
+
+/**  How the phone page is reached, as the person set it. */
+export type PhonePageSettings = {
+	/**  Whether the page is served. Off by default. */
+	enabled: boolean,
+	/**  The port it is served on, on this computer only. */
+	port: number,
+	/**  The addresses the phone opens; a request for any other is refused. */
+	host_names: string[],
+	/**  The Tailscale sign-in a visitor must also have, when one is set. */
+	tailscale_login: string | null,
+};
+
+/**  Whether the phone page is being served right now. */
+export type PhonePageState = 
+/**  The page is off. */
+{ kind: "off" } | 
+/**  The page is on, and waits for the address the phone will open. */
+{ kind: "needs_address" } | 
+/**  The page is served. */
+{ kind: "serving" } | 
+/**  The page is on and could not be served. */
+{ kind: "failed"; 
+/**  Why, in words a person can act on. */
+reason: string };
+
+/**  Everything the phone settings show. */
+export type PhonePageStatus = {
+	/**  The saved settings. */
+	settings: PhonePageSettings,
+	/**  Whether the page is being served. */
+	state: PhonePageState,
+	/**  When the code now waiting for a phone runs out, or `None` without one. */
+	pairing_expires_at: string | null,
+	/**  The paired phones, the first paired first. */
+	phones: PairedPhone[],
+};
+
+/**  A one-time code for pairing one phone. It is shown once and never stored. */
+export type PhonePairingCode = {
+	/**  The digits to type on the phone. */
+	code: string,
+	/**  When it stops working. */
+	expires_at: string,
+};
+
+/**  One limit. */
+export type PhoneWindow = {
+	/**  An identity that means nothing outside this copy, such as `a1w2`. */
+	id: string,
+	/**  Whether it covers the whole account, not one model or product. */
+	account_wide: boolean,
+	/**  The provider's name for what it covers. */
+	label: string,
+	/**  The period. */
+	category: QuotaCategory,
+	/**  What the number means. */
+	metric_role: MetricRole,
+	/**  The reading. */
+	measurement: Measurement,
+	/**  When it next changes. */
+	boundary: Boundary | null,
+	/**  When the reading stops being current. */
+	valid_until: string | null,
 };
 
 /**  How often an adapter wants to be read. */

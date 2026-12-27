@@ -9,13 +9,14 @@ use quota_core::accounts::AccountRegistry;
 use quota_core::clock::SystemClock;
 use quota_core::ports::{
     AccountRepository, BackoffRepository, HistoryRepository, MonitoringRepository,
-    OperationalPreferencesRepository, PreferenceRepository,
+    OperationalPreferencesRepository, PhonePageRepository, PreferenceRepository,
 };
 use quota_core::snapshots::SnapshotBuilder;
 use quota_domain::polling::ProviderPollingPolicy;
 use quota_domain::snapshot::MonitoringState;
 
 use crate::monitoring::MonitoringRuntime;
+use crate::phone::{HostSource, PhonePageService};
 use crate::platform::window::OverviewWindowController;
 
 /// The durable owners and native handles the commands reach.
@@ -55,6 +56,8 @@ pub struct AppState {
     pub policies: Arc<tokio::sync::RwLock<Vec<ProviderPollingPolicy>>>,
     /// The one shared supervisor used by automatic and manual refreshes.
     pub monitor: MonitoringRuntime,
+    /// The optional phone page's settings, server, and paired phones.
+    pub phone_page: Arc<PhonePageService>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -82,6 +85,7 @@ impl AppState {
             monitoring_state,
             policies,
             providers,
+            phone_pages,
         } = parts;
         let registry = Arc::new(tokio::sync::RwLock::new(registry));
         let snapshots = Arc::new(tokio::sync::Mutex::new(builder));
@@ -100,6 +104,18 @@ impl AppState {
             preferences: preferences_state.clone(),
             providers,
         });
+        let phone_page = Arc::new(PhonePageService::new(
+            phone_pages,
+            Arc::new(HostSource {
+                app: app.clone(),
+                registry: registry.clone(),
+                snapshots: snapshots.clone(),
+                monitoring: monitoring_state.clone(),
+                preferences: preferences_state.clone(),
+                clock: Arc::new(SystemClock),
+            }),
+            Arc::new(SystemClock),
+        ));
         Self {
             app,
             app_instance_id,
@@ -118,13 +134,14 @@ impl AppState {
             monitoring_state,
             policies,
             monitor,
+            phone_page,
         }
     }
 }
 
 /// Everything [`AppState::new`] composes, named once.
 ///
-/// The constructor takes one of these rather than fourteen positional arguments,
+/// The constructor takes one of these rather than fifteen positional arguments,
 /// so no caller can transpose two owners silently and so no lint has to be
 /// silenced to build the state.
 pub struct AppStateParts {
@@ -156,4 +173,6 @@ pub struct AppStateParts {
     pub policies: Vec<ProviderPollingPolicy>,
     /// The compiled provider registry.
     pub providers: Arc<quota_providers::ProviderRegistry>,
+    /// The phone page's settings and paired phones.
+    pub phone_pages: Arc<dyn PhonePageRepository>,
 }

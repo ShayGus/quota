@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { overviewItems } from "../src/features/overview/Overview";
+import { overviewItems } from "../src/features/overview/items";
 import { widgetAccounts } from "../src/features/widget/model";
 import type { AccountSnapshot, GroupSnapshot } from "../src/generated/bindings";
 import {

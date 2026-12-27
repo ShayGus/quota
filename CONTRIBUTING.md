@@ -60,9 +60,10 @@ quota/
 Rust owns provider access, polling, account identity, quota normalisation, ranking,
 credentials, durable storage, notifications, and native lifecycle. React owns presentation
 and transient interaction state. SQLite stores account, history, backoff, monitoring,
-notification, operational privacy, and polling state; the Tauri Store plugin stores
-presentation settings. [Architecture](docs/architecture.md) has the dependency graph and
-the state ownership table.
+notification, operational privacy, and polling state, and the phone page's settings and
+paired phones; the Tauri Store plugin stores presentation settings.
+[Architecture](docs/architecture.md) has the dependency graph and the state ownership
+table.
 
 ## 2. Verify the versions
 
@@ -331,6 +332,12 @@ with the traces of any failure as the `interface-test-results` artifact. A test 
 the page logs an error or the renderer asks the faked host for a command it does not know,
 so a new command needs an answer in `fake-backend.ts`.
 
+The phone page is a second renderer with its own configuration, `vite.phone.config.ts`;
+`bun run build` builds both. `tests/ui/phone.spec.ts` opens it from
+`tests/ui/phone-host.ts`, a stand-in for the host's server, at 360 and 393 px.
+`bun tauri dev` has no dev server for it: the host serves the last `bun run build`, so run
+that after changing `src/phone/`.
+
 ### Display modes covered
 
 What is on screen is decided by three confirmed preferences: `view` (full window or mini
@@ -408,10 +415,12 @@ starting a second app and bringing the first forward; quitting from the tray men
 leaving no process or lock behind; using the development identity without creating the
 production identity; and adding an account against a fake provider; and a development or
 test build never checking for updates, using a fake update server that offers a far newer
-version and asserting it receives no request. On Windows, the settings journey ends its
-WebDriver session before restarting. Windows runs the journeys that WebDriver can drive.
-It marks the tray-menu quit journey as skipped because the native Windows tray menu is
-outside the WebDriver interface.
+version and asserting it receives no request.
+[`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings and
+asks its port as a phone would: pairing, hidden names, a restart and a removed phone. On
+Windows, the settings journey ends its WebDriver session before restarting. Windows runs
+the journeys that WebDriver can drive. It marks the tray-menu quit journey as skipped
+because the native Windows tray menu is outside the WebDriver interface.
 
 The Windows job also runs the host's library tests and
 [`browser_launch.rs`](src-tauri/tests/browser_launch.rs) before the real-app journeys. The

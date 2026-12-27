@@ -28,6 +28,9 @@ pub const GROUP_DISPLAY_VERSION: u32 = 5;
 /// The version that keeps a key's spend apart from the prepaid balance.
 pub const KEY_SPEND_VERSION: u32 = 6;
 
+/// The version that adds the phone page's settings and its paired phones.
+pub const PHONE_PAGE_VERSION: u32 = 7;
+
 /// Every migration, in application order.
 ///
 /// Each entry is `(version, statements)`. A statement list is executed as one
@@ -56,6 +59,10 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
     (
         KEY_SPEND_VERSION,
         include_str!("../../migrations/0006_key_spend.sql"),
+    ),
+    (
+        PHONE_PAGE_VERSION,
+        include_str!("../../migrations/0007_phone_page.sql"),
     ),
 ];
 

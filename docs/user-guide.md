@@ -2,7 +2,8 @@
 
 Quota shows how much of each AI subscription you have left: every 5-hour, weekly, monthly
 and model-specific allowance, when it resets, and how recently it was checked. It runs on
-your computer, sits in the system tray, and talks only to the AI providers you add.
+your computer, sits in the system tray, and talks only to the AI providers you add. If you
+turn it on, [a read-only page](#on-your-phone) shows the same readings on your phone.
 
 This guide covers installing Quota, adding accounts, reading the overview, every setting,
 and where Quota keeps its data. If something goes wrong, see
@@ -16,6 +17,7 @@ The screenshots use fictional accounts.
 - [Read the overview](#read-the-overview)
 - [The mini widget](#the-mini-widget)
 - [The tray icon](#the-tray-icon)
+- [On your phone](#on-your-phone)
 - [Report a bug](#report-a-bug)
 - [Manage accounts](#manage-accounts)
 - [Settings](#settings)
@@ -364,6 +366,58 @@ has no limits to show.
 
 **Exit** is the only way to stop Quota; closing a window hides it to the tray.
 
+## On your phone
+
+Quota can show your account use on a page your phone's browser opens. The page is
+read-only: it shows the cards of the overview, links each account to its provider's usage
+page, and changes nothing. It is off until you turn it on.
+
+<img align="right" width="260" src="images/phone-page.png" alt="The phone page: three accounts with their remaining allowance">
+
+Quota serves the page on your computer only. To reach it from your phone you need a
+private way to your computer that gives it an `https://` address. With
+[Tailscale](https://tailscale.com), which has a free personal plan:
+
+1. Install Tailscale on your computer and your phone, and sign in to both with the same
+   account. In Tailscale's admin console, turn on MagicDNS and HTTPS certificates.
+2. In Quota, open **Settings → Phone** and turn on **Phone page**.
+3. On your computer, run the command shown there, `tailscale serve --bg 47823`. It prints
+   an address such as `https://my-computer.example.ts.net`.
+4. Enter that address in **Address your phone opens** and choose **Save**.
+5. Choose **Pair a phone**. On your phone, open the address and type the code. A code
+   works once, for ten minutes, and stops working after five wrong tries.
+
+Add the page to your phone's home screen to open it like an app. Some phones keep that
+copy apart from the browser, so it may ask for a code of its own.
+
+> **Use Tailscale Serve, never Tailscale Funnel.** Serve reaches only the devices on your
+> own Tailscale network. Funnel puts the page on the public internet.
+
+<br clear="right">
+
+**Another private way** works if it passes requests to `127.0.0.1` on the port in
+**Settings → Phone**, keeps the `Host` name your phone asked for, and uses HTTPS. A
+reverse proxy on your own VPN is one. Plain `http://` does not work, because the browser
+does not keep the pairing without HTTPS. Never forward the port from your router.
+
+**A second check, for Tailscale.** Fill in **Only this Tailscale sign-in** to refuse
+anyone else on the same Tailscale network, before they see even the page that asks for a
+code. A phone must still be paired.
+
+**What the phone is sent**: each account's provider, nickname, remaining allowance, reset
+times, balance and status. It is not sent emails, workspaces, credentials or file
+locations. With **Hide account names** on it is sent "Account 1", "Account 2" instead of
+nicknames, and a nickname that holds an `@` is always replaced.
+
+**When the computer is off or asleep**, the phone shows the last page it received and says
+how old it is.
+
+**To stop**, choose **Remove** beside a phone, or turn **Phone page** off. A removed phone
+deletes the page it kept when it next reaches your computer; until then it can still show
+that last page. With the phone page off nothing answers, so a phone keeps its last page:
+remove the phone and open the page on it once first, or clear the site's data in its
+browser. `tailscale serve reset` stops everything Tailscale serves from your computer.
+
 ## Report a bug
 
 **Report a bug** is in the tray menu, behind the bug button in the header, and in
@@ -471,6 +525,9 @@ this computer and applies immediately.
     <td valign="top" width="33%"><img src="images/settings-diagnostics.png" alt="Settings, Diagnostics"><br><sub>Diagnostics</sub></td>
     <td valign="top" width="33%"><img src="images/settings-accounts.png" alt="Settings, Accounts"><br><sub>Accounts</sub></td>
   </tr>
+  <tr>
+    <td valign="top" width="33%"><img src="images/settings-phone.png" alt="Settings, Phone: the page's address and one paired phone"><br><sub>Phone</sub></td>
+  </tr>
 </table>
 
 ### General
@@ -522,6 +579,18 @@ With **My order** or **Provider**, an account whose monitoring is off still goes
   sending a real one.
 
 Alerts are not repeated within the same quota window.
+
+### Phone
+
+- **Phone page** serves a read-only page to the phones you pair. Off by default.
+- **Address your phone opens** is the address your private network gives this computer.
+  Quota answers no other; separate several with commas.
+- **Only this Tailscale sign-in** also refuses every other Tailscale user. Optional.
+- **Port** is where Quota serves the page on this computer. Change it if another program
+  uses it.
+- **Pair a phone** shows a one-time code. **Remove** ends one phone's access.
+
+[On your phone](#on-your-phone) explains the setup.
 
 ### Privacy
 
@@ -582,10 +651,13 @@ follow [Replacing an AppImage by hand](RELEASING.md#replacing-an-appimage-by-han
 
 ## Your data
 
-Quota has no server and no account of its own, and collects nothing.
+Quota has no server in the cloud and no account of its own, and collects nothing.
 
 - **What it contacts**: only the providers you add, to read your remaining allowance, the
   same way their own apps do; and GitHub, to check for updates.
+- **What it shows elsewhere**: nothing, unless you turn on the
+  [phone page](#on-your-phone). It then answers only the phones you pair, and only over
+  the private way you set up.
 - **What it reads**: the sign-in files of Codex, Claude Code, Cursor and the provider CLIs
   you choose to use, read-only. It never changes or refreshes them, and disconnecting an
   account does not sign you out of those tools.

@@ -85,3 +85,18 @@ description = "Delete one account's local reading history."
 
 [allow-export-sanitized-diagnostics]
 description = "Write a redacted diagnostics export in the host-owned diagnostics folder."
+
+[allow-get-phone-page]
+description = "Read whether the phone page is served and which phones are paired."
+
+[allow-save-phone-page]
+description = "Turn the phone page on or off, and set the addresses it answers."
+
+[allow-start-phone-pairing]
+description = "Show a one-time code that pairs one phone."
+
+[allow-cancel-phone-pairing]
+description = "Withdraw the pairing code still waiting for a phone."
+
+[allow-remove-phone]
+description = "Remove one paired phone."

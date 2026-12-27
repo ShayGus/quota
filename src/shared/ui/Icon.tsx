@@ -30,6 +30,7 @@ export type IconName =
   | "mouse"
   | "palette"
   | "pause"
+  | "phone"
   | "pin"
   | "play"
   | "plus"
@@ -95,6 +96,10 @@ const PATHS: Record<IconName, JSX.Element> = {
     </>
   ),
   pause: <path d="M8 5v14M16 5v14" />,
+  // Not in the wireframe, which has no phone page: drawn in its line style.
+  phone: (
+    <path d="M8 2.5h8a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2ZM11 18.5h2" />
+  ),
   pin: <path d="M9 3h6l-1 6 4 4v2H6v-2l4-4-1-6ZM12 15v6" />,
   play: <path d="m7 4 14 8-14 8V4Z" />,
   plus: <path d="M12 5v14M5 12h14" />,

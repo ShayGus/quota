@@ -17,6 +17,8 @@ import {
   type ConnectionAttemptAccepted,
   type ConnectionAttemptId,
   type OverviewMode,
+  type PhonePageSettings,
+  type PhonePageStatus,
   type Preferences,
   type ProviderPollingPolicy,
   type RefreshReason,
@@ -220,6 +222,28 @@ export const actions = {
     } catch {
       return refused;
     }
+  },
+  /** The phone page's settings, its pairing code, and its paired phones. */
+  phone: {
+    read: () => reportAsync(commands.getPhonePage()),
+    /** Answers the new status, or the words for why the settings were refused. */
+    async save(settings: PhonePageSettings): Promise<PhonePageStatus | string> {
+      const refused = "The phone page's settings couldn't be saved. Try again.";
+      try {
+        const result = await commands.savePhonePage(settings);
+        if (result.status === "ok") {
+          return result.data;
+        }
+        return result.error.kind === "validation_failed"
+          ? result.error.context.reason
+          : refused;
+      } catch {
+        return refused;
+      }
+    },
+    startPairing: () => reportAsync(commands.startPhonePairing()),
+    cancelPairing: () => reportSettled(commands.cancelPhonePairing()),
+    remove: (phoneId: string) => reportAsync(commands.removePhone(phoneId)),
   },
   /**
    * Asks the host to fit the popover's height to its content. The host decides

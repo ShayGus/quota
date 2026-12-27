@@ -72,7 +72,8 @@ tauri-plugin-updater = { workspace = true }
 tauri-plugin-window-state = { workspace = true }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+ring = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread"] }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.20", features = ["env-filter", "fmt"] }
 tungstenite = { workspace = true }
@@ -165,6 +166,7 @@ quota-providers = { path = "crates/quota-providers" }
 
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 proptest = "1.11.0"
+ring = { version = "0.17.14", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 semver = "=1.0.28"
 serde_json = "1.0.151"
