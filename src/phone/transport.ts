@@ -7,8 +7,10 @@ export type Answer =
   | {
       readonly kind: "page";
       readonly page: PhonePage;
-      /** When the computer sent it, if the computer did not answer just now. */
-      readonly keptSince: number | null;
+      /** When the computer sent it. */
+      readonly receivedAt: number;
+      /** Whether the computer has stopped answering since. */
+      readonly away: boolean;
     }
   /** This browser is not paired, or no longer. */
   | { readonly kind: "unpaired" }
@@ -43,7 +45,9 @@ export async function readPage(): Promise<Answer> {
   try {
     // The host and this page are built together, from one generated type.
     const page = (await response.json()) as PhonePage;
-    return { kind: "page", page, keptSince: since === null ? null : Date.parse(since) };
+    return since === null
+      ? { kind: "page", page, receivedAt: Date.now(), away: false }
+      : { kind: "page", page, receivedAt: Date.parse(since), away: true };
   } catch {
     return { kind: "silent" };
   }

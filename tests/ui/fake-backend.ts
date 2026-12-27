@@ -491,7 +491,14 @@ export function installFakeBackend(config: FakeConfig): void {
       case "get_phone_page":
         return phonePage;
       case "save_phone_page": {
-        const settings = args?.settings as PhonePageSettings;
+        const typed = args?.settings as PhonePageSettings;
+        // The host keeps an address's name alone.
+        const settings = {
+          ...typed,
+          host_names: typed.host_names.map((name) =>
+            name.replace(/^https?:\/\//, "").replace(/\/.*$/, ""),
+          ),
+        };
         phonePage = {
           ...phonePage,
           settings,

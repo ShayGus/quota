@@ -60,9 +60,10 @@ quota/
 Rust owns provider access, polling, account identity, quota normalisation, ranking,
 credentials, durable storage, notifications, and native lifecycle. React owns presentation
 and transient interaction state. SQLite stores account, history, backoff, monitoring,
-notification, operational privacy, and polling state; the Tauri Store plugin stores
-presentation settings. [Architecture](docs/architecture.md) has the dependency graph and
-the state ownership table.
+notification, operational privacy, and polling state, and the phone page's settings and
+paired phones; the Tauri Store plugin stores presentation settings.
+[Architecture](docs/architecture.md) has the dependency graph and the state ownership
+table.
 
 ## 2. Verify the versions
 

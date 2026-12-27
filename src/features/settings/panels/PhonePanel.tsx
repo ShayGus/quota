@@ -45,6 +45,7 @@ export function PhonePanel({
   const [status, setStatus] = useState<PhonePageStatus | null>(null);
   const [code, setCode] = useState<PhonePairingCode | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [saves, setSaves] = useState(0);
   const shown = code !== null;
 
   useEffect(() => {
@@ -82,6 +83,7 @@ export function PhonePanel({
         // Saving withdraws a code still waiting.
         setCode(null);
         setStatus(answer);
+        setSaves((count) => count + 1);
       }),
     );
   };
@@ -111,8 +113,9 @@ export function PhonePanel({
             <>
               {code === null ? (
                 <ReachForm
-                  // A saved change shows as the host cleaned it up.
-                  key={JSON.stringify(status.settings)}
+                  // Every save shows what the host kept, even when cleaning up
+                  // what was typed left the settings as they were.
+                  key={saves}
                   settings={status.settings}
                   hideNames={preferences.privacy.alias_mode === "stable_aliases"}
                   problem={
@@ -120,22 +123,25 @@ export function PhonePanel({
                     (status.state.kind === "failed" ? status.state.reason : null)
                   }
                   onSave={save}
+                  onPair={
+                    status.state.kind === "serving"
+                      ? () => {
+                          launch(actions.startPairing().then(setCode));
+                        }
+                      : null
+                  }
                 />
-              ) : null}
-              {status.state.kind === "serving" ? (
-                <Pairing
-                  status={status}
+              ) : (
+                <PairingCode
+                  address={status.settings.host_names[0] ?? ""}
                   code={code}
                   now={now}
-                  onStart={() => {
-                    launch(actions.startPairing().then(setCode));
-                  }}
                   onCancel={() => {
                     setCode(null);
                     launch(actions.cancelPairing());
                   }}
                 />
-              ) : null}
+              )}
             </>
           ) : problem === null ? null : (
             <p className="phone-problem" role="alert">
@@ -159,22 +165,32 @@ export function PhonePanel({
   );
 }
 
-/** Where the phone finds the page, and who else may not. */
+/** The ports the host takes; the lower ones need an administrator. */
+const PORTS = { lowest: 1024, highest: 65_535 } as const;
+
+/**
+ * Where the phone finds the page, and who else may not. A change is saved
+ * before a phone is paired, so no code is given out under the old settings.
+ */
 function ReachForm({
   settings,
   hideNames,
   problem,
   onSave,
+  onPair,
 }: {
   readonly settings: PhonePageSettings;
   readonly hideNames: boolean;
   readonly problem: string | null;
   readonly onSave: (settings: PhonePageSettings) => void;
+  /** Shows a code, or `null` while the page is not served. */
+  readonly onPair: (() => void) | null;
 }): JSX.Element {
   const id = useId();
   const [address, setAddress] = useState(settings.host_names.join(", "));
   const [login, setLogin] = useState(settings.tailscale_login ?? "");
   const [port, setPort] = useState(String(settings.port));
+  const [portRefused, setPortRefused] = useState(false);
   const next: PhonePageSettings = {
     enabled: true,
     port: Number(port),
@@ -182,13 +198,18 @@ function ReachForm({
     tailscale_login: login.trim() === "" ? null : login.trim(),
   };
   const changed = JSON.stringify(next) !== JSON.stringify(settings);
-  const validPort = /^\d{4,5}$/.test(port) && next.port <= 65_535;
+  const validPort =
+    /^\d+$/.test(port) && next.port >= PORTS.lowest && next.port <= PORTS.highest;
+  const shownProblem = portRefused
+    ? `Use a port from ${String(PORTS.lowest)} to ${String(PORTS.highest)}.`
+    : problem;
   return (
     <form
       className="phone-form"
       onSubmit={(event) => {
         event.preventDefault();
-        onSave(next);
+        setPortRefused(!validPort);
+        if (validPort) onSave(next);
       }}
     >
       <label className="field-label" htmlFor={`${id}-address`}>
@@ -238,46 +259,43 @@ function ReachForm({
           inputMode="numeric"
           aria-label="Port"
           value={port}
+          aria-invalid={portRefused}
           onChange={(event) => {
             setPort(event.currentTarget.value.trim());
+            setPortRefused(false);
           }}
         />
       </details>
-      {problem === null ? null : (
+      {shownProblem === null ? null : (
         <p className="phone-problem" role="alert">
-          {problem}
+          {shownProblem}
         </p>
       )}
       {changed ? (
-        <button type="submit" className="button primary" disabled={!validPort}>
+        <button type="submit" className="button primary">
           Save
         </button>
-      ) : null}
+      ) : onPair === null ? null : (
+        <button type="button" className="button" onClick={onPair}>
+          Pair a phone
+        </button>
+      )}
     </form>
   );
 }
 
-/** The button that shows a code, or the code itself while a phone may use it. */
-function Pairing({
-  status,
+/** The code, while a phone may use it. */
+function PairingCode({
+  address,
   code,
   now,
-  onStart,
   onCancel,
 }: {
-  readonly status: PhonePageStatus;
-  readonly code: PhonePairingCode | null;
+  readonly address: string;
+  readonly code: PhonePairingCode;
   readonly now: number;
-  readonly onStart: () => void;
   readonly onCancel: () => void;
 }): JSX.Element {
-  if (code === null) {
-    return (
-      <button type="button" className="button phone-pair" onClick={onStart}>
-        Pair a phone
-      </button>
-    );
-  }
   const left = Math.max(
     1,
     // Not rounded up: the window's clock ticks, so it can trail the host's.
@@ -286,8 +304,7 @@ function Pairing({
   return (
     <div className="phone-code" role="status">
       <p>
-        On your phone, open <strong>https://{status.settings.host_names[0]}</strong> and
-        type
+        On your phone, open <strong>https://{address}</strong> and type
       </p>
       <output aria-label="Pairing code">
         {code.code.slice(0, 4)} {code.code.slice(4)}

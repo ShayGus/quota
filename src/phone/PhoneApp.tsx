@@ -27,7 +27,10 @@ export function PhoneApp(): JSX.Element {
       </header>
       <main>
         {answer === null ? null : answer.kind === "page" ? (
-          <AccountUse page={answer.page} keptSince={answer.keptSince} />
+          <AccountUse
+            page={answer.page}
+            keptSince={answer.away ? answer.receivedAt : null}
+          />
         ) : answer.kind === "unpaired" ? (
           <PairForm onPaired={read} />
         ) : answer.kind === "refused" ? (

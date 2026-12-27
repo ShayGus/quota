@@ -218,6 +218,61 @@ test.describe("settings", () => {
     );
   });
 
+  test("a phone is paired only under saved settings, and a bad port is said", async ({
+    open,
+  }) => {
+    const host = await open(
+      scenario("settings", {
+        phonePage: {
+          settings: {
+            enabled: true,
+            port: 47_823,
+            host_names: ["my-computer.example.ts.net"],
+            tailscale_login: null,
+          },
+          state: { kind: "serving" },
+          pairing_expires_at: null,
+          phones: [],
+        },
+      }),
+      "#/settings/phone",
+    );
+    const { page } = host;
+    const address = page.getByLabel("Address your phone opens");
+    const save = page.getByRole("button", { name: "Save" });
+    const pair = page.getByRole("button", { name: "Pair a phone" });
+    await expect(pair).toBeVisible();
+
+    await page.getByLabel("Only this Tailscale sign-in").fill("you@example.com");
+    await expect(pair).toHaveCount(0);
+    await host.screenshot("settings-phone-unsaved");
+    await save.click();
+    await expect(pair).toBeVisible();
+
+    // Cleaned up, this is the address already saved.
+    await address.fill("https://my-computer.example.ts.net/");
+    await save.click();
+    await expect(address).toHaveValue("my-computer.example.ts.net");
+    await expect(save).toHaveCount(0);
+
+    const saved = (await host.callsTo("save_phone_page")).length;
+    await page.getByText("Port", { exact: true }).click();
+    const port = page.getByRole("textbox", { name: "Port" });
+    for (const wrong of ["80", "1023", "65536", "none"]) {
+      await port.fill(wrong);
+      await save.click();
+      await expect(page.getByRole("alert")).toHaveText("Use a port from 1024 to 65535.");
+    }
+    await host.screenshot("settings-phone-port");
+    expect(await host.callsTo("save_phone_page")).toHaveLength(saved);
+    await port.fill("1024");
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await save.click();
+    expect((await host.callsTo("save_phone_page")).at(-1)?.args).toMatchObject({
+      settings: { port: 1024 },
+    });
+  });
+
   test("diagnostics export reports where it saved", async ({ open }) => {
     const host = await open(scenario("settings"), "#/settings/diagnostics");
     await host.page.getByRole("button", { name: "Export diagnostics" }).click();

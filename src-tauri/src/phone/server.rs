@@ -18,6 +18,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
 
 use super::pairing::{Pairing, hash, new_key};
+use super::settings::name_of;
 use super::{MAX_PHONES, PhonePageSource, http};
 use http::{Rejection, Request, Response};
 
@@ -140,13 +141,12 @@ impl Site {
     /// configured. This is what stops a web page that points its own name at
     /// this computer from reading the page through the visitor's browser.
     fn allows_host(&self, authority: &str) -> bool {
-        let name = authority
-            .rsplit_once(':')
-            .map_or(authority, |(name, _)| name);
-        self.config
-            .host_names
-            .iter()
-            .any(|host| host.eq_ignore_ascii_case(name))
+        name_of(authority).is_some_and(|name| {
+            self.config
+                .host_names
+                .iter()
+                .any(|host| host.eq_ignore_ascii_case(name))
+        })
     }
 
     fn file(&self, path: &str) -> Response {
@@ -230,12 +230,19 @@ impl Site {
     }
 
     /// Whether this page's own script sent the code: another site cannot send
-    /// this content type without being asked first, nor forge its origin.
+    /// this content type without being asked first, nor forge its origin. A
+    /// page on plain HTTP can be rewritten on its way, so only this computer's
+    /// own may send one.
     fn sent_by_the_page(&self, request: &Request) -> bool {
         let own_origin = request
             .sole_header("origin")
             .and_then(|origin| origin.split_once("://"))
-            .is_some_and(|(_, authority)| self.allows_host(authority));
+            .is_some_and(|(scheme, authority)| {
+                let private = scheme == "https"
+                    || (scheme == "http"
+                        && matches!(name_of(authority), Some("localhost" | "127.0.0.1")));
+                private && self.allows_host(authority)
+            });
         own_origin && request.sole_header("content-type") == Some(JSON)
     }
 }

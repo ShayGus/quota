@@ -247,7 +247,14 @@ async fn an_address_is_reduced_to_its_name_and_a_wrong_one_is_refused() {
     let saved = fixture.service.save(settings.clone()).await.unwrap();
     assert_eq!(saved.settings.host_names, [HOST]);
 
-    for wrong in ["*", "my computer", "a..b", "-a.example", "https://"] {
+    for wrong in [
+        "*",
+        "my computer",
+        "a..b",
+        "-a.example",
+        "https://",
+        "https://quota.example.ts.net:443@evil.example",
+    ] {
         settings.host_names = vec![wrong.to_owned()];
         assert!(
             matches!(
@@ -407,6 +414,12 @@ async fn a_request_for_another_address_is_refused() {
     let port = fixture.port;
     let ours = format!("Host: {HOST}");
     let direct = format!("Host: 127.0.0.1:{port}");
+    let not_ports = ["443@attacker.example", "", "0", "65536", "+443", "1:443"]
+        .map(|port| format!("Host: {HOST}:{port}"));
+    for header in &not_ports {
+        let (status, _) = fixture.send("GET /", &[header], "").await;
+        assert_eq!(status, 421, "{header}");
+    }
     for headers in [
         vec!["Host: attacker.example"],
         vec![direct.as_str()],
@@ -426,8 +439,14 @@ async fn another_site_cannot_send_a_code_and_nothing_else_is_accepted() {
     let code = fixture.service.start_pairing().await.unwrap().code;
     let host = format!("Host: {HOST}");
     let own = format!("Origin: https://{HOST}");
+    let unprotected = format!("Origin: http://{HOST}");
     let body = format!(r#"{{"code":"{code}"}}"#);
     for headers in [
+        vec![
+            host.as_str(),
+            unprotected.as_str(),
+            "Content-Type: application/json",
+        ],
         vec![
             host.as_str(),
             "Origin: https://attacker.example",

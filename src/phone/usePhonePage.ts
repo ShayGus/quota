@@ -13,9 +13,8 @@ export function usePhonePage(): {
 } {
   const [answer, setAnswer] = useState<Answer | null>(null);
   const read = useCallback(async (): Promise<void> => {
-    const askedAt = Date.now();
     const next = await readPage();
-    setAnswer((last) => settle(last, next, askedAt));
+    setAnswer((last) => settle(last, next));
   }, []);
 
   useEffect(() => {
@@ -47,9 +46,9 @@ export function usePhonePage(): {
  * The answer to show after `next`. A computer that stops answering leaves the
  * page on screen, which from then on states its age.
  */
-function settle(last: Answer | null, next: Answer, askedAt: number): Answer {
+function settle(last: Answer | null, next: Answer): Answer {
   if (next.kind !== "silent" || last?.kind !== "page") {
     return next;
   }
-  return { ...last, keptSince: last.keptSince ?? askedAt - READ_EVERY_MS };
+  return { ...last, away: true };
 }

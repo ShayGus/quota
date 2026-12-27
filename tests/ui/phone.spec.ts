@@ -177,6 +177,58 @@ test.describe("the phone page", () => {
     await expect(page.getByRole("article").first()).toBeVisible();
   });
 
+  test("a page left open says how old it is once the computer stops", async ({
+    browser,
+    host,
+  }) => {
+    // Without a worker nothing else keeps the time the page came.
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    const page = await context.newPage();
+    await page.clock.install({ time: NOW });
+    host.paired = true;
+    await page.goto(host.address);
+    await expect(page.getByRole("article").first()).toBeVisible();
+    host.state = "away";
+    await page.clock.fastForward("03:00:00");
+    await expect(page.getByRole("status")).toContainText("This page is from 3h ago");
+    await context.close();
+  });
+
+  test("a visit that lost a file does not count as kept", async ({ page, host }) => {
+    host.paired = true;
+    host.lost.add("/icon.png");
+    await page.goto(host.address);
+    await expect(page.getByRole("article").first()).toBeVisible();
+    /** How the worker's install ended. */
+    const installed = (): Promise<string> =>
+      page.evaluate(async () => {
+        const { installing } = await navigator.serviceWorker.register("/sw.js");
+        if (installing === null) return "already installed";
+        await new Promise((resolve) => {
+          installing.addEventListener("statechange", resolve, { once: true });
+        });
+        return installing.state;
+      });
+    expect(await installed()).toBe("redundant");
+
+    host.lost.clear();
+    await page.reload();
+    await expect
+      .poll(() => page.evaluate(async () => (await caches.match("/icon.png"))?.ok))
+      .toBe(true);
+  });
+
+  test("an address taken out of Settings loses the page it kept", async ({
+    page,
+    host,
+  }) => {
+    await openKept(page, host);
+    host.addressKnown = false;
+    // The open page's own next reading, which is how a phone finds out.
+    await page.evaluate(() => fetch("/api/snapshot"));
+    await expect.poll(() => page.evaluate(() => caches.has("quota-page"))).toBe(false);
+  });
+
   test("a phone that was removed loses the page it kept", async ({ page, host }) => {
     await openKept(page, host);
     host.paired = false;

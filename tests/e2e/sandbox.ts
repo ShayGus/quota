@@ -583,7 +583,7 @@ function openLog(path: string): number {
 }
 
 /** A TCP port nothing is listening on. */
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
     server.once("error", reject);

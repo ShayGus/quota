@@ -83,10 +83,7 @@ fn host_name(typed: &str) -> Option<String> {
     let typed = typed.trim();
     let address = typed.split_once("://").map_or(typed, |(_, rest)| rest);
     let authority = address.split(['/', '?', '#']).next()?;
-    let name = authority
-        .split_once(':')
-        .map_or(authority, |(name, _)| name)
-        .to_ascii_lowercase();
+    let name = name_of(authority)?.to_ascii_lowercase();
     let valid = name.len() <= 253
         && name.split('.').all(|label| {
             !label.is_empty()
@@ -98,6 +95,17 @@ fn host_name(typed: &str) -> Option<String> {
                     .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
         });
     valid.then_some(name)
+}
+
+/// The name in `authority`, a host with or without a port, or `None` when what
+/// follows the name is not a port.
+pub(super) fn name_of(authority: &str) -> Option<&str> {
+    let Some((name, port)) = authority.split_once(':') else {
+        return Some(authority);
+    };
+    // Parsing alone would take a sign, as in `+443`.
+    let digits = port.bytes().all(|byte| byte.is_ascii_digit());
+    (digits && port.parse::<u16>().is_ok_and(|port| port > 0)).then_some(name)
 }
 
 /// Why the page could not be served, in words a person can act on.

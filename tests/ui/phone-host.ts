@@ -39,6 +39,10 @@ export interface PhoneHost {
    * is on while Quota is not: an error that does not come from Quota.
    */
   state: "answering" | "away";
+  /** Whether Settings still holds the address this phone opens. */
+  addressKnown: boolean;
+  /** Paths the proxy in between fails to carry. */
+  readonly lost: Set<string>;
   close: () => Promise<void>;
 }
 
@@ -126,6 +130,14 @@ export async function startPhoneHost(): Promise<PhoneHost> {
       answer(status, "application/json", JSON.stringify(body));
     };
     const path = request.url ?? "/";
+    if (host.lost.has(path)) {
+      response.writeHead(502).end();
+      return;
+    }
+    if (!host.addressKnown) {
+      json(421, { error: "unknown_host" });
+      return;
+    }
     const file = FILES[path];
     if (file !== undefined) {
       const [name, type] = file;
@@ -153,6 +165,8 @@ export async function startPhoneHost(): Promise<PhoneHost> {
     page: phonePage(),
     paired: false,
     state: "answering",
+    addressKnown: true,
+    lost: new Set(),
     close: () =>
       new Promise((resolve) => {
         server.close(() => {

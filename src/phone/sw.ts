@@ -36,17 +36,17 @@ const FILES = "quota-files";
 const PAGE = "quota-page";
 const SHELL: readonly string[] = ["/", "/app.js", "/app.css", "/icon.png"];
 
+/** Not paired, another sign-in, and an address no longer in Settings. */
+const REFUSALS: readonly number[] = [401, 403, 421];
+
 /** A sleeping computer never answers at all, so waiting has to end. */
 const ANSWER_MS = 8000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    Promise.all(SHELL.map((path) => fromComputer(path)))
-      .then(() => self.skipWaiting())
-      // The next visit installs again; the page works without a worker.
-      .catch((error: unknown) => {
-        console.warn("the phone page could not be kept for offline use", error);
-      }),
+    // A failure fails the install, so the next visit tries again. Until then
+    // the page works without a worker.
+    Promise.all(SHELL.map(keepFile)).then(() => self.skipWaiting()),
   );
 });
 
@@ -75,6 +75,14 @@ async function answer(path: string): Promise<Response> {
   return (await caches.match(path)) ?? response;
 }
 
+/** Keeps one of the page's own files, or throws when Quota did not send it. */
+async function keepFile(path: string): Promise<void> {
+  const response = await fromComputer(path);
+  if (!response.ok || !response.headers.has(MARKER)) {
+    throw new Error(`Quota did not send ${path}`);
+  }
+}
+
 /** Asks the computer, and keeps or deletes what its answer says to. */
 async function fromComputer(path: string): Promise<Response> {
   const response = await fetch(path, {
@@ -85,7 +93,7 @@ async function fromComputer(path: string): Promise<Response> {
   if (!response.headers.has(MARKER)) {
     return response;
   }
-  if (response.status === 401 || response.status === 403) {
+  if (REFUSALS.includes(response.status)) {
     await caches.delete(PAGE);
   } else if (response.ok) {
     await keep(path, response.clone());

@@ -11,7 +11,13 @@ import process from "node:process";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import { findWindow, Sandbox, waitUntilVisible, type RunningApp } from "./sandbox";
+import {
+  findWindow,
+  freePort,
+  Sandbox,
+  waitUntilVisible,
+  type RunningApp,
+} from "./sandbox";
 import { waitFor } from "./webdriver";
 
 const EXE = process.platform === "win32" ? ".exe" : "";
@@ -19,11 +25,15 @@ const SAMPLE_APP =
   process.env["QUOTA_E2E_SAMPLE_APP"] ??
   join("src-tauri", "target", "e2e", `quota-sample${EXE}`);
 
-/** The port the page uses until someone chooses another. */
-const PORT = 47_823;
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)";
 
+/** WebDriver's codes for the End and Backspace keys. */
+const END = "\uE010";
+const BACKSPACE = "\uE003";
+
 let world: Sandbox | null = null;
+/** Not the page's usual port: a Quota already on this computer may hold it. */
+let pagePort = 0;
 
 afterEach(async () => {
   await world?.destroy();
@@ -46,7 +56,7 @@ function ask(
     const sent = request(
       {
         host: "127.0.0.1",
-        port: PORT,
+        port: pagePort,
         path,
         method: body === undefined ? "GET" : "POST",
         headers: {
@@ -99,11 +109,19 @@ async function openPhoneSettings(app: RunningApp): Promise<void> {
 describe("the phone page", () => {
   it("is off until turned on, answers only a paired phone, and forgets a removed one", async () => {
     world = await Sandbox.create("phone-page");
+    pagePort = await freePort();
     let app = await world.launch(SAMPLE_APP);
     await openPhoneSettings(app);
-    await expect(ask("/")).rejects.toThrow("ECONNREFUSED");
+    const toggle = '//button[@aria-label="Phone page"]';
+    const off = await waitFor("the switch", () =>
+      app.session.find(toggle, "xpath").catch(() => null),
+    );
+    expect(await off.attribute("aria-checked")).toBe("false");
 
-    await click(app, '//button[@aria-label="Phone page"]');
+    await click(app, toggle);
+    await click(app, '//summary[normalize-space(.)="Port"]');
+    const port = await app.session.find('input[aria-label="Port"]');
+    await port.type(END + BACKSPACE.repeat(5) + String(pagePort));
     const address = await waitFor("the address field", () =>
       app.session.find('input[placeholder^="my-computer"]').catch(() => null),
     );
@@ -153,6 +171,14 @@ describe("the phone page", () => {
     await click(app, '//dialog//button[normalize-space(.)="Remove"]');
     await waitFor("the removed phone to be refused", async () =>
       (await ask("/api/snapshot", phone)).status === 401 ? true : null,
+    );
+
+    await click(app, toggle);
+    await waitFor("the page to close", () =>
+      ask("/").then(
+        () => null,
+        (error: unknown) => String(error).includes("ECONNREFUSED") || null,
+      ),
     );
     await app.stop();
   });
