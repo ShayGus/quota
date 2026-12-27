@@ -92,17 +92,31 @@ test.describe("the phone settings", () => {
     const { page } = host;
     const toggle = page.getByRole("switch", { name: "Phone page" });
     await toggle.click();
-    await expect(
-      page.getByText("Getting your private address from Tailscale"),
-    ).toBeVisible();
+    const checking = page.getByText("Getting your private address from Tailscale");
+    await expect(checking).toBeVisible();
     await expect(page.getByText("Use another private network")).toHaveCount(0);
     await host.screenshot("settings-phone-checking");
 
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(checking).toHaveCount(0);
+
+    // Turned on again, the page waits for its own check, not the older one.
+    await toggle.click();
+    await expect
+      .poll(async () => (await host.callsTo("start_phone_pairing")).length)
+      .toBe(2);
     await host.finishPhoneCheck();
-    // The late answer belongs to a page that is off now.
-    await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+    // Two frames, so that an answer wrongly taken has been drawn.
+    await page.evaluate(
+      () =>
+        new Promise((drawn) => {
+          requestAnimationFrame(() => requestAnimationFrame(drawn));
+        }),
+    );
+    await expect(checking).toBeVisible();
+    await host.finishPhoneCheck();
+    await expect(page.getByLabel("Pairing code")).toBeVisible();
   });
 
   for (const [name, problem, title, buttons] of [

@@ -331,6 +331,9 @@ describe("setting up a phone", () => {
     tailscale.visitor = "you@example.com";
     expect((await ask(door, address, "/api/pair", {}, typed(code))).status).toBe(200);
 
+    // The used code leaves the window, so the next one cannot be mistaken for it.
+    await shows(app, "Paired phones");
+
     // Every save from this screen keeps the limit; only its own button ends it.
     const moved = await freePort();
     await click(app, OTHER_NETWORK);

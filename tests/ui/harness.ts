@@ -39,7 +39,7 @@ export interface Host {
   finishUpdate: () => Promise<void>;
   /** A phone uses the pairing code on screen. */
   redeemPhoneCode: () => Promise<void>;
-  /** Lets a held address check end. */
+  /** Lets the oldest held address check end. */
   finishPhoneCheck: () => Promise<void>;
   /** The faked host's current snapshot and preferences. */
   hostState: () => Promise<{

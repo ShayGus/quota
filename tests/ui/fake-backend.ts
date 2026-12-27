@@ -86,7 +86,7 @@ export interface FakeConfig {
    * are used up, the address works.
    */
   readonly phoneProblems?: readonly PhoneProblem[];
-  /** Leaves the address check waiting until `finishPhoneCheck`. */
+  /** Leaves each address check waiting until `finishPhoneCheck`. */
   readonly holdPhoneCheck?: boolean;
   /** Every token count kept; none unless a test says otherwise. */
   readonly tokenReadings?: readonly TokenReading[];
@@ -212,7 +212,8 @@ export function installFakeBackend(config: FakeConfig): void {
     },
   );
   const phoneProblems = [...(config.phoneProblems ?? [])];
-  let finishPhoneCheck = (): void => undefined;
+  /** Address checks still waiting, the oldest first. */
+  const phoneChecks: (() => void)[] = [];
   let tokenSettings: TokenSettings = structuredClone(
     config.tokenSettings ?? {
       logs_enabled: false,
@@ -578,9 +579,9 @@ export function installFakeBackend(config: FakeConfig): void {
       case "start_phone_pairing": {
         if (config.holdPhoneCheck === true) {
           return new Promise((resolve) => {
-            finishPhoneCheck = () => {
+            phoneChecks.push(() => {
               resolve(pairPhone());
-            };
+            });
           });
         }
         return pairPhone();
@@ -770,7 +771,7 @@ export function installFakeBackend(config: FakeConfig): void {
     state: () => ({ snapshot, preferences }),
     redeemPhoneCode,
     finishPhoneCheck: () => {
-      finishPhoneCheck();
+      phoneChecks.shift()?.();
     },
     finishUpdate,
   };
