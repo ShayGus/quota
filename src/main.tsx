@@ -12,6 +12,7 @@ import { App } from "./app/App";
 import "./shared/ui/tokens.css";
 import "./shared/ui/components.css";
 import "./shared/ui/overview.css";
+import "./shared/ui/token-counts.css";
 import "./shared/ui/surfaces.css";
 import "./shared/ui/settings.css";
 import "./shared/ui/widget.css";

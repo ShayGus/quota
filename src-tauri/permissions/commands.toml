@@ -100,3 +100,21 @@ description = "Withdraw the pairing code still waiting for a phone."
 
 [allow-remove-phone]
 description = "Remove one paired phone."
+
+[allow-get-token-usage]
+description = "Read the token counts kept on this computer."
+
+[allow-get-token-settings]
+description = "Read which tool logs are counted and which accounts have a token key."
+
+[allow-save-token-logs]
+description = "Turn reading tool logs on or off, and choose their folders."
+
+[allow-clear-token-logs]
+description = "Delete everything counted from tool logs."
+
+[allow-save-token-key]
+description = "Check and store the separate key an account's token counts need."
+
+[allow-remove-token-key]
+description = "Remove an account's token key and the counts it read."

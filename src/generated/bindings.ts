@@ -241,6 +241,18 @@ name: string } | null) => typedError<null, CommandError>(__TAURI_INVOKE("confirm
 	cancelPhonePairing: () => typedError<null, CommandError>(__TAURI_INVOKE("cancel_phone_pairing")),
 	/**  Removes one paired phone, so its next request is refused. */
 	removePhone: (phoneId: string) => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone", { phoneId })),
+	/**  Reads every token count kept, each with its scope, period and source. */
+	getTokenUsage: () => typedError<TokenUsage, CommandError>(__TAURI_INVOKE("get_token_usage")),
+	/**  Reads which logs are counted and which accounts have a token key. */
+	getTokenSettings: () => typedError<TokenSettings, CommandError>(__TAURI_INVOKE("get_token_settings")),
+	/**  Saves whether logs are read, and from which folders. */
+	saveTokenLogs: (choices: TokenLogChoices) => typedError<TokenSettings, CommandError>(__TAURI_INVOKE("save_token_logs", { choices })),
+	/**  Deletes everything counted from logs, once reading them is off. */
+	clearTokenLogs: () => typedError<TokenSettings, CommandError>(__TAURI_INVOKE("clear_token_logs")),
+	/**  Checks and stores the separate key an account's token counts need. */
+	saveTokenKey: (accountRef: AccountRef, key: PastedCredential, scope: TokenScope) => typedError<TokenSettings, CommandError>(__TAURI_INVOKE("save_token_key", { accountRef, key, scope })),
+	/**  Removes an account's token key and the counts it read. */
+	removeTokenKey: (accountRef: AccountRef) => typedError<TokenSettings, CommandError>(__TAURI_INVOKE("remove_token_key", { accountRef })),
 };
 
 /** Events */
@@ -944,6 +956,14 @@ export type MetricRole =
  */
 "prepaid_balance";
 
+/**  One model's tokens in the last thirty days. */
+export type ModelTokens = {
+	/**  The model, as the source names it. */
+	model: string,
+	/**  What was used. */
+	counts: TokenCounts,
+};
+
 /**
  *  A monetary allowance, such as a monthly extra-spend cap.
  * 
@@ -1252,6 +1272,8 @@ export type PhonePage = {
 	accounts: PhoneAccount[],
 	/**  Provider accounts that hold several keys. */
 	groups: PhoneGroup[],
+	/**  Token counts, apart from every limit, without the models. */
+	tokens: TokenReading[],
 };
 
 /**  How the phone page is reached, as the person set it. */
@@ -1719,6 +1741,8 @@ export type SettingsDestination =
 "accounts" | 
 /**  Provider connection wizard. */
 "connect" | 
+/**  Which tokens are counted, and how. */
+"tokens" | 
 /**  The connection wizard, adding a key to one account group. */
 { add_key: {
 	/**  The group the new key joins. */
@@ -1767,6 +1791,187 @@ export type Theme =
 "light" | 
 /**  Always dark. */
 "dark";
+
+/**
+ *  Tokens in one period, with each part apart where it is known.
+ * 
+ *  The parts do not overlap: `input` leaves out what came from the cache.
+ */
+export type TokenCounts = {
+	/**  Every token, as the source counts them. */
+	total: number | null,
+	/**  Input that was not read from a cache. */
+	input: number | null,
+	/**  Output, reasoning included. */
+	output: number | null,
+	/**  Input read from a cache. */
+	cached: number | null,
+	/**  Input written to a cache. */
+	cache_written: number | null,
+};
+
+/**  Whose midnight ends a day. */
+export type TokenDays = 
+/**  UTC, as the provider reports them. */
+"utc" | 
+/**  This computer's own time zone. */
+"local";
+
+/**  One folder a tool writes its logs in. */
+export type TokenFolder = {
+	/**  The tool. */
+	source: TokenLogSource,
+	/**  The folder. */
+	path: string,
+};
+
+/**  How the last look at one folder went. */
+export type TokenFolderState = 
+/**  It has not been looked at yet. */
+"waiting" | 
+/**  It was read. */
+"read" | 
+/**  It is not there. */
+"missing" | 
+/**  It is there and some of it could not be read. */
+"unreadable" | 
+/**  It is inside a WSL distribution that is not running. */
+"wsl_stopped";
+
+/**  One listed folder and how it went. */
+export type TokenFolderStatus = {
+	/**  The folder. */
+	folder: TokenFolder,
+	/**  How the last look at it went. */
+	state: TokenFolderState,
+};
+
+/**  One account whose tokens need a separate key. */
+export type TokenKeyAccount = {
+	/**  The account. */
+	account_id: AccountId,
+	/**  What its token key covers, or `None` without one. */
+	key_scope: TokenScope | null,
+};
+
+/**  Whether logs are read, and which. */
+export type TokenLogChoices = {
+	/**  Whether any log is read. Off by default. */
+	enabled: boolean,
+	/**  The folders that are read. */
+	folders: TokenFolder[],
+};
+
+/**  A tool whose own logs on this computer can be counted. */
+export type TokenLogSource = 
+/**  Claude Code's session transcripts. */
+"claude_code" | 
+/**  `OpenCode`'s session database. */
+"opencode" | 
+/**  The Kimi CLI's session logs. */
+"kimi" | 
+/**  The Grok CLI's session logs. */
+"grok";
+
+/**  What was used in one period. */
+export type TokenPeriod = {
+	/**  How long it is. */
+	kind: TokenPeriodKind,
+	/**  What was used in it. */
+	counts: TokenCounts,
+};
+
+/**  How long a period is. */
+export type TokenPeriodKind = 
+/**  The last day counted. */
+"day" | 
+/**  The seven days ending with it. */
+"week" | 
+/**  The thirty days ending with it. */
+"month" | 
+/**  Since the account was opened. */
+"lifetime";
+
+/**  Why a reading is older than it should be. */
+export type TokenProblem = 
+/**  The provider refused the sign-in or the key. */
+"refused" | 
+/**  The last attempt got no usable answer. */
+"unavailable" | 
+/**  Some of a tool's log folders could not be read. */
+"partial";
+
+/**  Everything one source counted, with its scope, periods and source. */
+export type TokenReading = {
+	/**  An identity that is stable while the source is. */
+	id: string,
+	/**  The account's name, for a count that belongs to an account. */
+	name: string | null,
+	/**  Where the counts come from. */
+	source: TokenSource,
+	/**  What they cover. */
+	scope: TokenScope,
+	/**  Whose midnight ends their days. */
+	days: TokenDays,
+	/**  The first day any count is kept for. */
+	since: string | null,
+	/**  The last day they include. */
+	through: string,
+	/**
+	 *  When they were last read, or `None` when that has not happened since
+	 *  Quota started.
+	 */
+	read_at: string | null,
+	/**  Why they are older than they should be. */
+	problem: TokenProblem | null,
+	/**  The counts of each period. */
+	periods: TokenPeriod[],
+	/**  The most used models of the last thirty days. */
+	models: ModelTokens[],
+};
+
+/**  What a count covers. Counts of two scopes are never added. */
+export type TokenScope = 
+/**  Everything the account used, on any computer. */
+"whole_account" | 
+/**  One workspace of the account, on any computer. */
+"one_workspace" | 
+/**  Only what the logs on this computer hold. */
+"this_computer";
+
+/**  Everything the token settings show. */
+export type TokenSettings = {
+	/**  Whether any log is read. */
+	logs_enabled: boolean,
+	/**  The folders that are read. */
+	folders: TokenFolderStatus[],
+	/**
+	 *  Folders found on this computer and not listed. Looked for only while
+	 *  logs are read.
+	 */
+	suggestions: TokenFolder[],
+	/**  Whether anything counted from logs is kept. */
+	has_log_counts: boolean,
+	/**  The accounts whose tokens need a separate key. */
+	key_accounts: TokenKeyAccount[],
+};
+
+/**  Where a count comes from. */
+export type TokenSource = 
+/**  Codex's own usage totals, from `OpenAI`. */
+{ kind: "codex_account" } | 
+/**  `OpenRouter`'s activity report. */
+{ kind: "openrouter_activity" } | 
+/**  One tool's logs on this computer. */
+{ kind: "logs"; 
+/**  The tool. */
+tool: TokenLogSource };
+
+/**  Every count kept, each with its own scope, period and source. */
+export type TokenUsage = {
+	/**  Accounts first, then this computer's logs. They are never added up. */
+	readings: TokenReading[],
+};
 
 /**  One top-up, as Quota saw it. */
 export type TopUp = {

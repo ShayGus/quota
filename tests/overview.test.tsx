@@ -55,6 +55,9 @@ function Harness(): React.ReactElement {
       onReconnect={calls.reconnect}
       onEnable={calls.enable}
       onAddKey={() => undefined}
+      tokenReadings={[]}
+      onTokenSettings={() => undefined}
+      onUsagePage={() => undefined}
     />
   );
 }

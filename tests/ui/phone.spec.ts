@@ -63,9 +63,13 @@ test.describe("the phone page", () => {
     const accounts = host.page.accounts.filter(({ provider_id }) =>
       ["codex", "claude", "openrouter"].includes(provider_id),
     );
-    host.page = { ...host.page, accounts };
+    host.page = {
+      ...host.page,
+      accounts,
+      tokens: host.page.tokens.filter(({ source }) => source.kind !== "logs"),
+    };
     await page.goto(host.address);
-    await expect(page.getByRole("article")).toHaveCount(3);
+    await expect(page.getByRole("article")).toHaveCount(5);
     await screenshot(page, "docs/phone-page");
   });
 
@@ -88,7 +92,9 @@ test.describe("the phone page", () => {
     await page.getByLabel("Code").fill(`${CODE.slice(0, 4)} ${CODE.slice(4)}`);
     await pair.click();
     await expect(page.getByRole("heading", { name: "Account use" })).toBeVisible();
-    await expect(page.getByRole("article")).toHaveCount(host.page.accounts.length - 2);
+    await expect(
+      page.getByRole("region", { name: "Account use" }).getByRole("article"),
+    ).toHaveCount(host.page.accounts.length - 2);
   });
 
   for (const width of WIDTHS) {
@@ -113,11 +119,47 @@ test.describe("the phone page", () => {
               .map((part) => part.outerHTML.slice(0, 120)),
           );
           expect(past).toEqual([]);
+          // A count wider than its column would run into the next one.
+          const tables = page
+            .getByRole("region", { name: "Tokens used" })
+            .locator("table");
+          expect(await tables.count()).toBe(3);
+          for (const table of await tables.all()) {
+            const [needed, given] = await table.evaluate((element) => [
+              element.scrollWidth,
+              (element.parentElement?.clientWidth ?? 0) - 24,
+            ]);
+            expect(needed).toBeLessThanOrEqual(given);
+          }
           await screenshot(page, `phone-${String(width)}-${style}-${colorScheme}`);
         });
       }
     }
   }
+
+  // Asked for: the page with account use, then token counts.
+  test("tokens used come after account use, each with what it covers", async ({
+    page,
+    host,
+  }) => {
+    host.paired = true;
+    await page.clock.setFixedTime(NOW);
+    await page.goto(host.address);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
+      "Account use",
+      "Tokens used",
+    ]);
+    await expect(
+      page.getByRole("article", { name: "Codex Personal Codex tokens" }),
+    ).toContainText("Whole account");
+    await expect(page.getByRole("article", { name: "Claude Code tokens" })).toContainText(
+      "Your computer",
+    );
+    await expect(page.getByRole("link", { name: "See Cursor's tokens" })).toHaveAttribute(
+      "href",
+      "https://cursor.example/usage",
+    );
+  });
 
   test("links each account to its usage page and offers no change", async ({
     page,

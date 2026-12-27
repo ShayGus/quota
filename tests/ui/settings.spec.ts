@@ -10,6 +10,7 @@ const PANELS = [
   ["accounts", "Accounts"],
   ["appearance", "Appearance"],
   ["notifications", "Notifications"],
+  ["tokens", "Tokens"],
   ["phone", "Phone"],
   ["privacy", "Privacy"],
   ["diagnostics", "Diagnostics"],
@@ -136,6 +137,105 @@ test.describe("settings", () => {
       await expect(page.getByRole("article")).toHaveCount(6);
       await expect(page.getByLabel("Manage Cursor Studio Cursor")).toHaveCount(0);
     });
+  });
+
+  // Asked for: log reading is off until the person turns it on, and the folders
+  // found are suggested rather than read.
+  test("logs are counted only once turned on, from the folders chosen", async ({
+    open,
+  }) => {
+    const claude = { source: "claude_code", path: "/home/sam/.claude/projects" } as const;
+    const openCode = {
+      source: "opencode",
+      path: "/home/sam/.local/share/opencode",
+    } as const;
+    const host = await open(
+      scenario("settings", {
+        tokenSettings: {
+          logs_enabled: false,
+          folders: [],
+          suggestions: [claude, openCode],
+          has_log_counts: false,
+          key_accounts: [{ account_id: "acct-openrouter", key_scope: null }],
+        },
+      }),
+      "#/settings/tokens",
+    );
+    const { page } = host;
+    const toggle = page.getByRole("switch", { name: "Count from logs" });
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByText(claude.path)).toHaveCount(0);
+    await host.screenshot("settings-tokens-off");
+
+    await toggle.click();
+    await expect(page.getByText("Found on this computer")).toBeVisible();
+    expect((await host.callsTo("save_token_logs")).at(-1)?.args).toEqual({
+      choices: { enabled: true, folders: [] },
+    });
+    await host.screenshot("settings-tokens-found");
+    await page.getByRole("button", { name: `Add Claude Code ${claude.path}` }).click();
+    await expect(
+      page.getByRole("button", { name: `Remove Claude Code ${claude.path}` }),
+    ).toBeVisible();
+    expect((await host.callsTo("save_token_logs")).at(-1)?.args).toEqual({
+      choices: { enabled: true, folders: [claude] },
+    });
+
+    await page.getByRole("button", { name: "Add another folder" }).click();
+    await page.getByLabel("Tool").selectOption("kimi");
+    await page.getByLabel("Folder", { exact: true }).fill("/home/sam/.kimi/sessions");
+    await host.screenshotFull("settings-tokens-folder");
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await expect(page.getByText("/home/sam/.kimi/sessions")).toBeVisible();
+    await host.screenshot("settings-tokens-logs");
+    await host.screenshotFull("settings-tokens-logs");
+
+    // Turned off, what was counted stays until the person deletes it.
+    await toggle.click();
+    await page.getByRole("button", { name: "Delete" }).click();
+    await host.screenshot("settings-tokens-delete");
+    expect(await host.callsTo("clear_token_logs")).toHaveLength(0);
+    await page.getByRole("dialog").getByRole("button", { name: "Delete" }).click();
+    await expect(page.getByText("Counts kept from logs")).toHaveCount(0);
+    expect(await host.callsTo("clear_token_logs")).toHaveLength(1);
+  });
+
+  // Asked for: every count carries its scope, which OpenRouter's answer does
+  // not give, so the person must say it before the key is sent.
+  test("an OpenRouter token key is saved only with what it covers", async ({ open }) => {
+    const host = await open(
+      scenario("settings", {
+        tokenSettings: {
+          logs_enabled: false,
+          folders: [],
+          suggestions: [],
+          has_log_counts: false,
+          key_accounts: [{ account_id: "acct-openrouter", key_scope: null }],
+        },
+      }),
+      "#/settings/tokens",
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: "Add key for Side project" }).click();
+    await page.getByLabel("Management key").fill("sk-or-v1-stand-in");
+    const save = page.getByRole("button", { name: "Check and save" });
+    await expect(save).toBeDisabled();
+    await page.getByLabel("One workspace").check();
+    await host.screenshot("settings-tokens-key");
+    await save.click();
+    await expect(page.getByText("Its key counts one workspace.")).toBeVisible();
+    expect((await host.callsTo("save_token_key")).at(-1)?.args).toEqual({
+      accountRef: { id: "acct-openrouter" },
+      key: "sk-or-v1-stand-in",
+      scope: "one_workspace",
+    });
+    await expect(page.getByLabel("Management key")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Remove key for Side project" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+    await expect(
+      page.getByRole("button", { name: "Add key for Side project" }),
+    ).toBeVisible();
   });
 
   test("the phone page is turned on, given its address, and pairs a phone", async ({

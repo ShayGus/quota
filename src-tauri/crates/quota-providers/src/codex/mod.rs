@@ -6,6 +6,7 @@
 //! authentication state for the user to fix in Codex.
 
 pub(crate) mod mapping;
+mod tokens;
 pub(crate) mod wire;
 
 #[cfg(test)]
@@ -25,10 +26,11 @@ use quota_domain::ids::{ProviderPrincipalId, QuotaPoolId};
 use quota_domain::polling::{EventAssistedPolicy, PollingStrategy, ProviderPollingPolicy};
 use quota_domain::provider::{ProviderCapabilities, ProviderId};
 use quota_domain::quota::window::SourceKind;
+use quota_domain::tokens::AccountTokens;
 
 use crate::credentials::{self, CodexCredential};
 use crate::decode::{self, DecodedUsage};
-use crate::http::{GetRequest, ProviderHttp, classify_status};
+use crate::http::{GetRequest, HttpReply, ProviderHttp, classify_status};
 
 /// The verification interval the event-assisted policy uses, in seconds.
 const VERIFICATION_SECONDS: u32 = 300;
@@ -88,17 +90,14 @@ impl CodexAdapter {
         })
     }
 
-    /// Reads one endpoint and decodes it into windows.
-    ///
-    /// The credential travels in the request only; it is never logged, stored,
-    /// or copied into a span field.
-    async fn read_endpoint(
+    /// One GET with the credential in its headers, refused on any non-success
+    /// status.
+    async fn get(
         &self,
         url: &str,
         credential: &CodexCredential,
-        pool: &QuotaPoolId,
-        context: ReadContext,
-    ) -> Result<DecodedUsage, EndpointFailure> {
+        context: &ReadContext,
+    ) -> Result<HttpReply, ProviderError> {
         let authorization = format!("Bearer {}", credential.token.expose());
         // The account header travels only when the credential named an account:
         // an empty header is not the same as an absent one to the endpoint.
@@ -125,8 +124,23 @@ impl CodexAdapter {
             })
             .await?;
         if let Some(failure) = classify_status(reply.status, reply.retry_after) {
-            return Err(failure.into());
+            return Err(failure);
         }
+        Ok(reply)
+    }
+
+    /// Reads one endpoint and decodes it into windows.
+    ///
+    /// The credential travels in the request only; it is never logged, stored,
+    /// or copied into a span field.
+    async fn read_endpoint(
+        &self,
+        url: &str,
+        credential: &CodexCredential,
+        pool: &QuotaPoolId,
+        context: ReadContext,
+    ) -> Result<DecodedUsage, EndpointFailure> {
+        let reply = self.get(url, credential, &context).await?;
         let accepted = |error: ProviderError| EndpointFailure {
             error,
             accepted: true,
@@ -285,6 +299,15 @@ impl ProviderAdapter for CodexAdapter {
     ) -> ProviderFuture<'_, Result<FetchOutcome, ProviderError>> {
         let binding = binding.clone();
         Box::pin(self.perform_read(binding, context))
+    }
+
+    fn read_tokens(
+        &self,
+        binding: &ConnectionBinding,
+        context: ReadContext,
+    ) -> ProviderFuture<'_, Result<Option<AccountTokens>, ProviderError>> {
+        let binding = binding.clone();
+        Box::pin(async move { self.read_tokens_at(&binding, &context).await.map(Some) })
     }
 }
 

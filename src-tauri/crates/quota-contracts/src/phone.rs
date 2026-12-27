@@ -16,6 +16,7 @@ use quota_domain::provider::ProviderId;
 use quota_domain::quota::measurement::Measurement;
 use quota_domain::quota::window::{Boundary, MetricRole, QuotaCategory};
 use quota_domain::ranking::UnrankedReason;
+use quota_domain::tokens::TokenReading;
 
 /// How the phone page is reached, as the person set it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
@@ -108,6 +109,8 @@ pub struct PhonePage {
     pub accounts: Vec<PhoneAccount>,
     /// Provider accounts that hold several keys.
     pub groups: Vec<PhoneGroup>,
+    /// Token counts, apart from every limit, without the models.
+    pub tokens: Vec<TokenReading>,
 }
 
 /// One account, as a card draws it.

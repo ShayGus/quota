@@ -81,6 +81,7 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 tauri = { workspace = true, features = ["test"] }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

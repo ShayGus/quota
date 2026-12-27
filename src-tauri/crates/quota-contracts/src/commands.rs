@@ -186,6 +186,8 @@ pub enum SettingsDestination {
     Accounts,
     /// Provider connection wizard.
     Connect,
+    /// Which tokens are counted, and how.
+    Tokens,
     /// The connection wizard, adding a key to one account group.
     AddKey {
         /// The group the new key joins.

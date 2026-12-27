@@ -31,6 +31,9 @@ pub const KEY_SPEND_VERSION: u32 = 6;
 /// The version that adds the phone page's settings and its paired phones.
 pub const PHONE_PAGE_VERSION: u32 = 7;
 
+/// The version that adds counted tokens and the settings behind them.
+pub const TOKEN_COUNTS_VERSION: u32 = 8;
+
 /// Every migration, in application order.
 ///
 /// Each entry is `(version, statements)`. A statement list is executed as one
@@ -63,6 +66,10 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
     (
         PHONE_PAGE_VERSION,
         include_str!("../../migrations/0007_phone_page.sql"),
+    ),
+    (
+        TOKEN_COUNTS_VERSION,
+        include_str!("../../migrations/0008_token_counts.sql"),
     ),
 ];
 

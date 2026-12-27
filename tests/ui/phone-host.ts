@@ -17,6 +17,7 @@ import type {
   PhoneAccount,
   PhonePage,
 } from "../../src/generated/bindings";
+import { claudeCodeTokens, codexTokens, openRouterTokens } from "../fixtures";
 import { openRouterGroup, overviewAccounts } from "./scenarios";
 
 const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
@@ -72,6 +73,10 @@ export function phonePage(overrides: Partial<PhonePage> = {}): PhonePage {
         usage_page: "https://openrouter.ai/activity",
       },
     ],
+    tokens: [codexTokens(), openRouterTokens(), claudeCodeTokens()].map((reading) => ({
+      ...reading,
+      models: [],
+    })),
     ...overrides,
   };
 }

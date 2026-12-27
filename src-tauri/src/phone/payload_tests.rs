@@ -12,6 +12,9 @@ use quota_domain::ranking::{AccountOrder, UnrankedOrder, UnrankedReason};
 use quota_domain::snapshot::{
     AccountSnapshot, AppSnapshot, MonitoringState, PersistenceStatus, SNAPSHOT_SCHEMA_VERSION,
 };
+use quota_domain::tokens::{
+    ModelTokens, TokenCounts, TokenDays, TokenLogSource, TokenReading, TokenScope, TokenSource,
+};
 
 use super::phone_page;
 
@@ -101,6 +104,7 @@ fn no_identity_or_internal_id_leaves_the_host() {
             account("account-a9", "robin@example.test"),
         ]),
         &preferences(PrivacyAliasMode::Off),
+        &[],
     );
     // Listed as sent; numbered by the order of their real ids.
     assert_eq!(names(&page), ["Work", "Account 1", "Studio keys"]);
@@ -128,10 +132,62 @@ fn hidden_names_are_replaced_before_the_copy_leaves() {
             account("account-a9", "Personal"),
         ]),
         &preferences(PrivacyAliasMode::StableAliases),
+        &[],
     );
     assert_eq!(names(&page), ["Account 2", "Account 1", "Group 1"]);
     let sent = serde_json::to_string(&page).unwrap();
     for name in ["Work", "Personal", "Studio keys"] {
         assert!(!sent.contains(name), "{name} was sent: {sent}");
     }
+}
+
+/// The ask: token counts on the phone page carry their scope and source, and
+/// keep the page's rule about names.
+#[test]
+fn token_counts_take_their_card_s_name_and_leave_models_behind() {
+    let reading = |id: &str, name: Option<&str>, source| TokenReading {
+        id: id.to_owned(),
+        name: name.map(str::to_owned),
+        source,
+        scope: TokenScope::OneWorkspace,
+        days: TokenDays::Utc,
+        since: None,
+        through: "2026-12-23".parse().unwrap(),
+        read_at: None,
+        problem: None,
+        periods: Vec::new(),
+        models: vec![ModelTokens {
+            model: "vendor/private-tune".to_owned(),
+            counts: TokenCounts::total_only(5),
+        }],
+    };
+    let logs = TokenSource::Logs {
+        tool: TokenLogSource::ClaudeCode,
+    };
+    let page = phone_page(
+        &overview(vec![
+            account("account-b1", "Work"),
+            account("account-a9", "Personal"),
+        ]),
+        &preferences(PrivacyAliasMode::StableAliases),
+        &[
+            reading("account-b1", Some("Work"), TokenSource::OpenrouterActivity),
+            reading("claude_code", None, logs),
+            reading("account-gone", Some("Gone"), TokenSource::CodexAccount),
+        ],
+    );
+    let shown: Vec<_> = page
+        .tokens
+        .iter()
+        .map(|tokens| (tokens.id.as_str(), tokens.name.as_deref(), tokens.source))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("a2", Some("Account 2"), TokenSource::OpenrouterActivity),
+            ("claude_code", None, logs),
+        ]
+    );
+    assert_eq!(page.tokens[0].scope, TokenScope::OneWorkspace);
+    assert!(page.tokens.iter().all(|tokens| tokens.models.is_empty()));
 }

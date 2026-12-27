@@ -125,3 +125,34 @@ section > h2 {
   min-height: 48px;
   font-size: 16px;
 }
+
+.tokens-head {
+  padding: 16px 16px 10px;
+}
+
+.tokens-head h2 {
+  font-size: 22px;
+}
+
+.tokens-link {
+  padding: 0 16px 24px;
+}
+
+.tokens-link a {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+/* Four periods share a narrow phone's width. */
+.token-card .total td {
+  font-size: 12px;
+}
+
+.token-card thead th {
+  font-size: 9px;
+}
+
+.token-card td:not(:first-child),
+.token-card thead th {
+  padding-left: 4px;
+}

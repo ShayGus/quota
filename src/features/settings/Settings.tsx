@@ -27,6 +27,7 @@ import { AppearancePanel } from "./panels/AppearancePanel";
 import { DiagnosticsPanel } from "./panels/DiagnosticsPanel";
 import { PhonePanel, type PhoneActions } from "./panels/PhonePanel";
 import { PrivacyPanel } from "./panels/PrivacyPanel";
+import { TokensPanel, type TokenActions } from "./panels/TokensPanel";
 import { arrangedOrder } from "../../shared/state/order";
 import { ConnectionWizard } from "./ConnectionWizard";
 import { NotificationsPanel } from "./panels/NotificationsPanel";
@@ -38,6 +39,7 @@ type SettingsTab =
   | "accounts"
   | "appearance"
   | "notifications"
+  | "tokens"
   | "phone"
   | "privacy"
   | "diagnostics";
@@ -48,6 +50,7 @@ const TABS: readonly (readonly [SettingsTab, string, IconName])[] = [
   ["accounts", "Accounts", "user"],
   ["appearance", "Appearance", "palette"],
   ["notifications", "Notifications", "bell"],
+  ["tokens", "Tokens", "chart"],
   ["phone", "Phone", "phone"],
   ["privacy", "Privacy", "shield"],
   ["diagnostics", "Diagnostics", "terminal"],
@@ -111,6 +114,8 @@ export interface SettingsActions {
   readonly setLaunchAtLogin: (launch: boolean) => Promise<boolean | null>;
   /** The phone page: its settings, its pairing code, and its paired phones. */
   readonly phone: PhoneActions;
+  /** Token counts: which logs are read, and the keys some accounts need. */
+  readonly tokens: TokenActions;
   /** Shows the overview in the popover. */
   readonly showOverview: () => void;
   /** Shows one account's quota detail in the popover. */
@@ -238,6 +243,12 @@ export function Settings({
             accounts={state.snapshot?.accounts ?? []}
             now={now}
             actions={actions}
+          />
+        ) : selected === "tokens" ? (
+          <TokensPanel
+            preferences={preferences}
+            accounts={state.snapshot?.accounts ?? []}
+            actions={actions.tokens}
           />
         ) : selected === "phone" ? (
           <PhonePanel preferences={preferences} actions={actions.phone} now={now} />

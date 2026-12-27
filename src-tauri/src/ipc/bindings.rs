@@ -13,7 +13,7 @@ use crate::ipc::events::{
 
 use crate::ipc::{
     commands, commands_connection, commands_groups, commands_phone, commands_prefs,
-    commands_report, commands_update, commands_window,
+    commands_report, commands_tokens, commands_update, commands_window,
 };
 
 /// Builds the registry with every command and event type collected.
@@ -65,6 +65,12 @@ pub fn registry() -> Builder<tauri::Wry> {
             commands_phone::start_phone_pairing,
             commands_phone::cancel_phone_pairing,
             commands_phone::remove_phone,
+            commands_tokens::get_token_usage,
+            commands_tokens::get_token_settings,
+            commands_tokens::save_token_logs,
+            commands_tokens::clear_token_logs,
+            commands_tokens::save_token_key,
+            commands_tokens::remove_token_key,
         ])
         // No command returns the phone's copy: it travels over HTTP. The page
         // reads it with the type generated here.

@@ -13,8 +13,9 @@ use quota_core::ports::ProviderError;
 use reqwest::StatusCode;
 use reqwest::redirect::Policy;
 
-/// The largest response body this crate will read, in bytes.
-pub(crate) const MAX_RESPONSE_BYTES: usize = 256 * 1024;
+/// The largest response body this crate will read, in bytes. It holds a month
+/// of `OpenRouter`'s activity, one row a day for each model and host used.
+pub(crate) const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
 /// The longest a single remote request may take.
 const REQUEST_DEADLINE_SECONDS: u64 = 10;

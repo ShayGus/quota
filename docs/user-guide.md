@@ -15,6 +15,7 @@ The screenshots use fictional accounts.
 - [First launch](#first-launch)
 - [Add an account](#add-an-account)
 - [Read the overview](#read-the-overview)
+- [Tokens used](#tokens-used)
 - [The mini widget](#the-mini-widget)
 - [The tray icon](#the-tray-icon)
 - [On your phone](#on-your-phone)
@@ -298,6 +299,32 @@ Quota to slow down is given more time; both win over the setting and over the re
 button. When you press refresh and an account is not due yet, a message names the account
 and when it can next be checked.
 
+## Tokens used
+
+<img align="right" width="300" src="images/tokens-used.png" alt="Tokens used, under the accounts: Codex, OpenRouter and Claude Code, each with its own totals">
+
+Under your accounts, the overview shows how many tokens you used. This is apart from what
+is left of your plans, and no limit is worked out from it.
+
+Each card says what it covers, who counted, and the days it holds:
+
+- **Whole account**: everything the account used, on any computer.
+- **One workspace**: one OpenRouter workspace, on any computer.
+- **This computer**: only what the logs on this computer hold.
+
+Do not add the cards up. What Codex reports for your account, for one, already includes
+what you used on this computer. **Unknown** means nobody gave that number; it does not
+mean zero. Point at a number to see it in full.
+
+| Source                            | What you need                                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Codex                             | Nothing more than the account. Codex gives totals only.                                           |
+| OpenRouter                        | A management key, added in **Settings → Tokens**. Its counts end with the last completed UTC day. |
+| Claude Code, OpenCode, Kimi, Grok | **Count from logs**, turned on in **Settings → Tokens**.                                          |
+| Cursor                            | Quota cannot read its counts, so it links to Cursor's usage page.                                 |
+
+<br clear="right">
+
 ## The mini widget
 
 The mini widget is a small window with every account at a glance. It replaces the full
@@ -405,9 +432,10 @@ anyone else on the same Tailscale network, before they see even the page that as
 code. A phone must still be paired.
 
 **What the phone is sent**: each account's provider, nickname, remaining allowance, reset
-times, balance and status. It is not sent emails, workspaces, credentials or file
-locations. With **Hide account names** on it is sent "Account 1", "Account 2" instead of
-nicknames, and a nickname that holds an `@` is always replaced.
+times, balance and status, and the tokens used without the models. It is not sent emails,
+workspaces, credentials or file locations. With **Hide account names** on it is sent
+"Account 1", "Account 2" instead of nicknames, and a nickname that holds an `@` is always
+replaced.
 
 **When the computer is off or asleep**, the phone shows the last page it received and says
 how old it is.
@@ -527,6 +555,7 @@ this computer and applies immediately.
   </tr>
   <tr>
     <td valign="top" width="33%"><img src="images/settings-phone.png" alt="Settings, Phone: the page's address and one paired phone"><br><sub>Phone</sub></td>
+    <td valign="top" width="33%"><img src="images/settings-tokens.png" alt="Settings, Tokens: log reading turned on, with two folders read and one suggested"><br><sub>Tokens</sub></td>
   </tr>
 </table>
 
@@ -579,6 +608,22 @@ With **My order** or **Provider**, an account whose monitoring is off still goes
   sending a real one.
 
 Alerts are not repeated within the same quota window.
+
+### Tokens
+
+- **Count from logs** reads the logs Claude Code, OpenCode, Kimi and Grok keep on this
+  computer. Off by default. Those logs also hold your conversations: Quota takes only
+  token counts, the model, the time and record ids from them.
+- **Found on this computer** suggests folders. Nothing is read from one until you choose
+  **Add**. On Windows, folders inside WSL are suggested and read only while WSL is already
+  running.
+- **Add another folder** takes a folder's whole path.
+- **Remove** stops reading a folder. What was already counted stays.
+- **Counts kept from logs**, shown while the switch is off, deletes everything counted
+  from logs. Quota keeps daily totals because Claude Code deletes its own logs after 30
+  days.
+- **Add key**, beside an OpenRouter account, takes a management key and asks what it
+  covers. A workspace key with only the `activity:read` permission is enough.
 
 ### Phone
 
@@ -664,7 +709,10 @@ Quota has no server in the cloud and no account of its own, and collects nothing
 - **What it runs**: Antigravity CLI, if you add Google Antigravity, only to ask for your
   usage. The program signs in to Google itself, and may renew its own sign-in as it does
   when you use it.
-- **What it never reads**: your conversations, prompts or files.
+- **What it counts, if you turn it on**: the [logs of your AI tools](#tokens). They hold
+  your conversations too. Quota takes only token counts, the model, the time and record
+  ids from them, and keeps daily totals. It never keeps, shows or sends the text.
+- **What it never reads**: your other files, and those logs unless you turn that on.
 - **Where secrets go**: API keys and browser sign-ins are kept in your system's credential
   store (Windows Credential Manager, the macOS Keychain, or your Linux keyring).
 

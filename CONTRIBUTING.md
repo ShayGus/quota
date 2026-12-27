@@ -417,7 +417,9 @@ production identity; and adding an account against a fake provider; and a develo
 test build never checking for updates, using a fake update server that offers a far newer
 version and asserting it receives no request.
 [`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings and
-asks its port as a phone would: pairing, hidden names, a restart and a removed phone. On
+asks its port as a phone would: pairing, hidden names, a restart and a removed phone.
+[`tests/e2e/tokens.e2e.ts`](tests/e2e/tokens.e2e.ts) turns log reading on, lists a folder
+with a stand-in log, and finds its tokens on the overview and none of its text on disk. On
 Windows, the settings journey ends its WebDriver session before restarting. Windows runs
 the journeys that WebDriver can drive. It marks the tray-menu quit journey as skipped
 because the native Windows tray menu is outside the WebDriver interface.

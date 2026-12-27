@@ -15,6 +15,7 @@ pub mod events;
 pub mod phone;
 pub mod preferences;
 pub mod refs;
+pub mod tokens;
 pub mod update;
 
 pub use commands::{

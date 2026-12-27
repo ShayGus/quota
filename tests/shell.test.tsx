@@ -93,11 +93,11 @@ function commandsMatching(command: string): typeof invoked {
   return invoked.filter((call) => call.command === command);
 }
 
-/** Every recorded call except the one-time snapshot reconciliation at mount. */
+/** Every recorded call except the reads a window makes for itself. */
 const mutatingCommands = (): readonly string[] =>
   invoked
     .map((call) => call.command)
-    .filter((command) => command !== "get_snapshot" && !command.endsWith("_status"));
+    .filter((command) => !command.startsWith("get_") && !command.endsWith("_status"));
 
 beforeEach(() => {
   invoked.length = 0;

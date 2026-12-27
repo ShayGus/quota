@@ -56,6 +56,13 @@ function settingsActions(): SettingsActions {
     confirmConnection: vi.fn(() => Promise.resolve(true)),
     reconnectAccount: vi.fn(() => Promise.resolve(undefined)),
     clearHistory: vi.fn(),
+    tokens: {
+      settings: vi.fn(() => Promise.resolve(null)),
+      saveLogs: vi.fn(() => Promise.resolve("unused")),
+      clearLogs: vi.fn(() => Promise.resolve(null)),
+      saveKey: vi.fn(() => Promise.resolve("unused")),
+      removeKey: vi.fn(() => Promise.resolve(null)),
+    },
     phone: {
       read: vi.fn(() => Promise.resolve(null)),
       save: vi.fn(() => Promise.resolve("unused")),

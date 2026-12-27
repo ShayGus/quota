@@ -8,6 +8,7 @@ pub mod monitoring;
 pub mod operational_preferences;
 pub mod phone;
 pub mod preferences;
+pub mod tokens;
 use crate::sqlite::{BackoffRecord, SqliteRepositories};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
@@ -19,6 +20,7 @@ pub use monitoring::SqliteMonitoringPortAdapter;
 pub use operational_preferences::SqliteOperationalPreferencesPortAdapter;
 pub use phone::SqlitePhonePageAdapter;
 pub use preferences::PresentationPreferencesPort;
+pub use tokens::SqliteTokenAdapter;
 
 /// Maps a persistence failure onto the port error, naming the durable owner.
 fn map_error(error: &crate::PersistenceError) -> RepositoryError {

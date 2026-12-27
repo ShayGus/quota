@@ -37,6 +37,7 @@ impl PhonePageSource for EmptyOverview {
                 account_order: Vec::new(),
                 accounts: Vec::new(),
                 groups: Vec::new(),
+                tokens: Vec::new(),
             }
         })
     }

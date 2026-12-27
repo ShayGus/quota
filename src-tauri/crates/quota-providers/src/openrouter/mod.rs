@@ -7,6 +7,7 @@
 //! from there. The key itself never reaches Quota's database, logs, or
 //! snapshots.
 
+mod activity;
 pub(crate) mod mapping;
 pub(crate) mod wire;
 
@@ -23,6 +24,7 @@ use quota_domain::account::{
 use quota_domain::polling::ProviderPollingPolicy;
 use quota_domain::provider::{ProviderCapabilities, ProviderId};
 use quota_domain::quota::window::SourceKind;
+use quota_domain::tokens::{AccountTokens, TokenScope};
 
 use crate::decode;
 use crate::http::HttpReply;
@@ -206,6 +208,19 @@ impl ProviderAdapter for OpenRouterAdapter {
         credential: &'a Secret,
     ) -> ProviderFuture<'a, Result<FetchOutcome, ProviderError>> {
         Box::pin(self.read(binding, context, credential))
+    }
+
+    fn read_tokens_with<'a>(
+        &'a self,
+        key: &'a Secret,
+        scope: TokenScope,
+        context: ReadContext,
+    ) -> ProviderFuture<'a, Result<AccountTokens, ProviderError>> {
+        Box::pin(async move {
+            let asked_at = Utc::now();
+            let reply = self.get(activity::URL, key, &context).await?;
+            activity::decode(reply.body, scope, asked_at)
+        })
     }
 }
 

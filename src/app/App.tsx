@@ -40,6 +40,7 @@ import {
 import { useFitContentHeight } from "./useFitContentHeight";
 import { useSnapshotSubscription } from "./useSnapshotSubscription";
 import { useTheme } from "./useTheme";
+import { useTokenUsage } from "./useTokenUsage";
 
 /**
  * Which surface the popover is showing.
@@ -121,6 +122,7 @@ const settingsActions: SettingsActions = {
     launch(actions.clearHistory(accountId));
   },
   phone: actions.phone,
+  tokens: actions.tokens,
   exportDiagnostics: (label) => actions.exportDiagnostics(label),
   openBugReportIssue: () => actions.openBugReportIssue(),
   copyBugReportPrompt: () => actions.copyBugReportPrompt(),
@@ -271,6 +273,7 @@ function Popover({
   // details keeps it.
   const [filter, setFilter] = useState<OverviewFilter>("all");
   const now = useNow();
+  const tokenReadings = useTokenUsage(state.snapshot?.revision ?? null);
 
   const account =
     view.name === "detail" && state.snapshot !== null
@@ -400,6 +403,13 @@ function Popover({
                 launch(actions.setIndicatorStyle(next));
               }}
               state={state}
+              tokenReadings={tokenReadings}
+              onTokenSettings={() => {
+                launch(actions.openSettings("tokens"));
+              }}
+              onUsagePage={(accountId) => {
+                launch(actions.openUsagePage(accountId));
+              }}
               onOpenAccount={(accountId) => {
                 setView({ name: "detail", id: accountId, windowId: null });
               }}
