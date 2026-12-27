@@ -110,14 +110,13 @@ CI runs the relevant commands for each operating system. On Linux, `test:e2e` st
 virtual display with `xvfb-run`. Windows runs that suite directly.
 
 `bun run check` runs every command above except the real-app suites, in that order, and
-stops at the first failure. On Linux it also runs the one phone page test that opens a
-port on every network, which `cargo test` leaves out, on made-up networks (section 10). A
-pre-push hook runs it before each push, so a push that would fail CI's Rust, Windows
-adapter, Frontend or Interface jobs stops on your machine instead. `bun install` turns the
-hook on: its `prepare` script points `core.hooksPath` at `.githooks`.
-`git push --no-verify` skips the checks once. The real-app suites are left to CI, because
-they need the debug applications built and a WebDriver for the system's webview (section
-10).
+stops at the first failure. On Linux it also runs the phone page tests that open a port on
+every network, which `cargo test` leaves out, on made-up networks (section 10). A pre-push
+hook runs it before each push, so a push that would fail CI's Rust, Windows adapter,
+Frontend or Interface jobs stops on your machine instead. `bun install` turns the hook on:
+its `prepare` script points `core.hooksPath` at `.githooks`. `git push --no-verify` skips
+the checks once. The real-app suites are left to CI, because they need the debug
+applications built and a WebDriver for the system's webview (section 10).
 
 The frontend and Rust commands run on Windows and Linux. They are meant to run unchanged
 on macOS (see [Platforms](docs/platforms.md)). On Windows, stop a running development app

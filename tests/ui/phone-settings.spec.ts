@@ -336,6 +336,57 @@ test.describe("the phone settings", () => {
     await expect(page.getByLabel("Pairing code")).toBeVisible();
   });
 
+  test("a page that a pick leaves down shows no QR code and a way on", async ({
+    open,
+  }) => {
+    const reason = "Another program is using port 47823. Choose another port.";
+    const settings = {
+      ...pageOn().settings,
+      host_names: ["my-computer.example.ts.net"],
+      every_network: false,
+    };
+    const host = await open(
+      scenario("settings", {
+        phonePage: pageOn({ settings }),
+        phoneDownAfterSave: reason,
+      }),
+      PHONE_PANEL,
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await page.getByRole("radio", { name: "Your own address" }).click();
+    await expect(page.getByRole("img", { name: /^QR code/ })).toBeVisible();
+    await page.getByRole("radio", { name: "Local network" }).click();
+    await expect(page.getByText(reason)).toBeVisible();
+    await expect(page.getByRole("img", { name: /^QR code/ })).toHaveCount(0);
+    await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  });
+
+  test("a port that is taken is said beside Save, and the page stays", async ({
+    open,
+  }) => {
+    const reason = "Another program is using port 48000. Choose another port.";
+    const refused = { field: "port", reason };
+    const host = await open(
+      scenario("settings", {
+        phonePage: pageOn(),
+        refuse: { save_phone_page: { kind: "validation_failed", context: refused } },
+      }),
+      PHONE_PANEL,
+    );
+    const { page } = host;
+    await page.getByText("Use another address or port").click();
+    await page.getByLabel("Port", { exact: true }).fill("48000");
+    const save = page.getByRole("button", { name: "Save" });
+    await save.click();
+    await expect(page.getByRole("alert")).toHaveText(reason);
+    await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect(save).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: "Pair a phone" })).toBeVisible();
+    await host.screenshot("settings-phone-port-taken");
+  });
+
   test("networks of one kind are told apart by their connection", async ({ open }) => {
     const vpn = {
       kind: "local_network",

@@ -52,14 +52,19 @@ async fn ask(site: &server::Site, sent: &str, visitor: [u8; 4], here: [u8; 4]) -
     site.answer(&request, ends).await
 }
 
-#[tokio::test]
-#[ignore = "opens a port on every network; tools/made-up-networks.sh gives it made-up ones"]
-async fn a_page_left_on_stays_on_this_computer_until_an_address_is_picked() {
+/// Said by each test whose page opens every network, or would if it failed.
+fn may_open_every_network() {
     let networks_are = std::env::var("QUOTA_TEST_NETWORKS").unwrap_or_default();
     assert!(
         ["made-up", "disposable"].contains(&networks_are.as_str()),
         "this would open a port on your networks; run it with tools/made-up-networks.sh"
     );
+}
+
+#[tokio::test]
+#[ignore = "opens a port on every network; tools/made-up-networks.sh gives it made-up ones"]
+async fn a_page_left_on_stays_on_this_computer_until_an_address_is_picked() {
+    may_open_every_network();
     let fixture = Fixture::serving(None).await;
     let mut settings = fixture.service.status().await.unwrap().settings;
     let elsewhere = (networks().first().unwrap().address, fixture.port);
@@ -220,11 +225,12 @@ async fn a_save_in_place_finishes_the_visit_under_way_by_the_new_settings() {
     assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
 }
 
-/// The other program is on an address only Linux and Windows have, and keeps
-/// the page from ever opening on the networks of whoever runs this.
+/// The other program is on an address only Linux and Windows have.
 #[cfg(any(windows, target_os = "linux"))]
 #[tokio::test]
+#[ignore = "could open a port on every network; tools/made-up-networks.sh gives it made-up ones"]
 async fn a_page_that_cannot_open_every_network_stays_on_this_computer() {
+    may_open_every_network();
     let fixture = Fixture::serving(None).await;
     let other = TcpSocket::new_v4().unwrap();
     other
@@ -243,6 +249,30 @@ async fn a_page_that_cannot_open_every_network_stays_on_this_computer() {
     assert_eq!(kept.state, PhonePageState::Serving);
     assert!(!kept.settings.every_network);
     assert_eq!(fixture.read("").await, 401);
+}
+
+#[tokio::test]
+#[ignore = "could open a port on every network; tools/made-up-networks.sh gives it made-up ones"]
+async fn a_page_that_cannot_go_back_either_says_it_is_down() {
+    may_open_every_network();
+    let fixture = Fixture::serving(None).await;
+    // Another program that took the page's port while it moved. No test can
+    // come in between, so the page is told that this port was its own.
+    let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = other.local_addr().unwrap().port();
+    fixture.service.running.lock().await.config.port = port;
+
+    let mut settings = fixture.service.status().await.unwrap().settings;
+    settings.every_network = true;
+    let down = fixture.service.save(settings.clone()).await.unwrap();
+    assert!(matches!(down.state, PhonePageState::Failed { .. }));
+    assert!(!down.settings.every_network);
+    fixture.service.start_pairing().await.unwrap_err();
+
+    drop(other);
+    settings.every_network = false;
+    let again = fixture.service.save(settings).await.unwrap();
+    assert_eq!(again.state, PhonePageState::Serving);
 }
 
 /// Opening every network on the port the page has starts with this.

@@ -24,7 +24,7 @@ const STEPS = [
     ["clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"],
   ],
   ["Rust tests", RUST, "cargo", ["test", "--workspace", "--locked"]],
-  // It opens a port on every network, so it gets made-up ones. Only Linux has
+  // They open a port on every network, so they get made-up ones. Only Linux has
   // those (tools/made-up-networks.sh).
   ...(process.platform === "linux"
     ? [["Phone page on made-up networks", RUST, "sh", ON_MADE_UP_NETWORKS]]

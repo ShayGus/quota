@@ -407,6 +407,12 @@ jobs:
 
       # Windows cannot make up networks. The phone page answers on this runner's
       # own, which holds nothing and is thrown away after the job.
+      - name: Phone page on every network
+        run: cargo test --locked -p quota-desktop --lib phone::reach_tests -- --ignored
+        working-directory: src-tauri
+        env:
+          QUOTA_TEST_NETWORKS: disposable
+
       - name: Real-app tests
         run: bun run test:e2e
         env:

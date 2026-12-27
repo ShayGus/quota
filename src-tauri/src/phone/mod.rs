@@ -134,7 +134,8 @@ impl PhonePageService {
     ///
     /// # Errors
     /// `ValidationFailed` for an address or port that cannot work. The page
-    /// then stays as it was.
+    /// then stays as it was. When it cannot, the settings do, and the status
+    /// says that the page is down.
     pub async fn save(
         &self,
         requested: PhonePageSettings,
@@ -315,27 +316,31 @@ impl PhonePageService {
             match server::listen(config.port, config.every_network) {
                 Ok(listener) => held = Some(listener),
                 Err(error) => {
-                    self.reopen(running);
                     let reason = settings::listen_failure(&error, config.port);
-                    return Err(invalid("port", &reason));
+                    return self.reopen(running, invalid("port", &reason));
                 }
             }
         }
         if let Err(error) = self.repository.save_config(&config).await {
             drop(held);
-            self.reopen(running);
-            return Err(persistence(&error));
+            return self.reopen(running, persistence(&error));
         }
         self.apply(running, config, held).await;
         Ok(())
     }
 
-    /// Opens the page again where it was, after a move that failed closed it.
-    fn reopen(&self, running: &mut Running) {
+    /// Opens the page again where it was, if the move that `refusal` ended had
+    /// closed it. A page that stays down matters more than the refusal, so the
+    /// state then says that instead.
+    fn reopen(&self, running: &mut Running, refusal: CommandError) -> Result<(), CommandError> {
         if running.server.is_none() && running.state == PhonePageState::Serving {
             let config = running.config.clone();
             running.state = self.open(&mut running.server, &config, None);
+            if running.server.is_none() {
+                return Ok(());
+            }
         }
+        Err(refusal)
     }
 
     /// Makes the page match `config`, on `held` when its port is open already.

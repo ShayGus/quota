@@ -22,7 +22,10 @@ const SUITE = [
 const canMakeUp =
   process.platform === "linux" &&
   spawnSync("sh", [NETWORKS, "true"], { stdio: "inherit" }).status === 0;
-if (!canMakeUp && process.env.QUOTA_TEST_NETWORKS !== "disposable") {
+const env = { ...process.env };
+if (!canMakeUp && env.QUOTA_TEST_NETWORKS !== "disposable") {
+  // Only the script that makes networks up may say so, and it did not run.
+  delete env.QUOTA_TEST_NETWORKS;
   if (process.env.CI !== undefined) {
     console.error("No made-up networks here, so the phone journeys cannot run.");
     process.exit(1);
@@ -30,6 +33,6 @@ if (!canMakeUp && process.env.QUOTA_TEST_NETWORKS !== "disposable") {
   console.warn("No made-up networks here: the phone journeys are skipped.");
 }
 const [command, ...args] = canMakeUp ? ["sh", NETWORKS, ...SUITE] : SUITE;
-const result = spawnSync(command, args, { stdio: "inherit" });
+const result = spawnSync(command, args, { stdio: "inherit", env });
 if (result.error) console.error(result.error.message);
 process.exit(result.status ?? 1);

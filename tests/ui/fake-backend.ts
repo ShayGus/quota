@@ -87,6 +87,8 @@ export interface FakeConfig {
   readonly phoneAddresses?: readonly (readonly PhoneAddress[])[];
   /** Addresses of that list the page does not answer at. */
   readonly phoneSilentAt?: readonly string[];
+  /** Why every save leaves the page down, with the settings it had. */
+  readonly phoneDownAfterSave?: string;
   /** Commands whose answers wait until `release`, by wire name. */
   readonly hold?: readonly string[];
   /** Every token count kept; none unless a test says otherwise. */
@@ -547,6 +549,11 @@ export function installFakeBackend(config: FakeConfig): void {
       case "get_phone_page":
         return phonePage;
       case "save_phone_page": {
+        if (config.phoneDownAfterSave !== undefined) {
+          const reason = config.phoneDownAfterSave;
+          phonePage = { ...phonePage, state: { kind: "failed", reason } };
+          return phonePage;
+        }
         const typed = args?.settings as PhonePageSettings;
         // The host keeps an address's name and port.
         const settings = {
