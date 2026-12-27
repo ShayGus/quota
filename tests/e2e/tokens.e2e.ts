@@ -19,6 +19,9 @@ const SAMPLE_APP =
   process.env["QUOTA_E2E_SAMPLE_APP"] ??
   join("src-tauri", "target", "e2e", `quota-sample${EXE}`);
 
+/** WebDriver's code for the Enter key. */
+const ENTER = "\uE007";
+
 const SPOKEN = "words nobody else may read";
 
 let world: Sandbox | null = null;
@@ -76,7 +79,14 @@ describe("token counts", () => {
     const overview = await findWindow(app.session, "overview");
     await app.session.switchTo(overview);
     await waitUntilVisible(app.session, "the overview");
-    await click(app, '//button[normalize-space(.)="Choose what is counted"]');
+    // The window is still growing to fit its cards, and a click aimed before it
+    // grew lands on another card. The focused button takes Enter wherever it is.
+    const choose = await waitFor("the way to the token settings", () =>
+      app.session
+        .find('//button[normalize-space(.)="Choose what is counted"]', "xpath")
+        .catch(() => null),
+    );
+    await choose.type(ENTER);
     await app.session.switchTo(await findWindow(app.session, "settings"));
     await waitUntilVisible(app.session, "the settings window");
     const toggle = '//button[@aria-label="Count from logs"]';
