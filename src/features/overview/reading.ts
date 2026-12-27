@@ -62,7 +62,9 @@ const MAX_RINGS = 3;
 export function windowLabel(window: QuotaWindow): string {
   const period = periodLabel(window);
   if (isModelAllowance(window)) {
-    return `${window.scope.label} ${period.toLowerCase()}`;
+    const { label } = window.scope;
+    const named = label.toLowerCase().includes(period.toLowerCase());
+    return named ? label : `${label} ${period.toLowerCase()}`;
   }
   // A balance or a spend cap is never shown under a bare period, which would
   // read as included quota.
@@ -101,6 +103,9 @@ function periodLabel(window: QuotaWindow): string {
 
 /** The label of an additional window, which names its scope as well as its period. */
 export function extraLabel(window: QuotaWindow): string {
+  if (isModelAllowance(window)) {
+    return windowLabel(window);
+  }
   return window.scope.label || windowLabel(window);
 }
 

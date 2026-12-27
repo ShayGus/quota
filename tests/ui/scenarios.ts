@@ -185,6 +185,13 @@ export function antigravityWindows(): AccountSnapshot["windows"] {
   ).flatMap(([label, session, weekly]) =>
     sessionAndWeekly(label, session, weekly).map((reading) => ({
       ...reading,
+      ...(reading.category === "session" && {
+        semantics: "rolling_period" as const,
+        boundary: reading.boundary && {
+          ...reading.boundary,
+          kind: "next_replenishment" as const,
+        },
+      }),
       scope: { resource: `group ${label}`, label },
       source: "documented_cli_protocol" as const,
     })),

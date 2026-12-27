@@ -91,7 +91,6 @@ mod tests {
         Places::of(platform::system(), &lookup)
     }
 
-    /// The accepted plan: `PATH` first, then the installer's folder.
     #[test]
     fn the_path_wins_over_the_installer_folder() {
         let tools = root().join("tools");
@@ -101,8 +100,6 @@ mod tests {
         );
     }
 
-    /// The accepted plan: `%LOCALAPPDATA%\agy\bin` in Windows, `~/.local/bin`
-    /// elsewhere.
     #[test]
     fn the_installer_folder_is_the_fallback() {
         let folder = if cfg!(windows) {
@@ -115,7 +112,7 @@ mod tests {
         assert_eq!(found, Some(expected));
     }
 
-    /// The accepted plan runs only Google's program: a folder that moves with
+    /// Only Google's program may run, and a folder that moves with
     /// the working directory could hold another.
     #[test]
     fn a_relative_path_entry_is_never_run() {

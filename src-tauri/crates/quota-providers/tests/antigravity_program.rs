@@ -161,11 +161,18 @@ impl Drop for Unrelated {
     }
 }
 
-/// The accepted plan: the run gets an empty home, with the marker only when the
-/// person's home has one, and no updates. The home is gone afterwards.
+/// The marker is there only when the person's home has one: without it the
+/// program does not look in the system credential store.
 #[tokio::test]
 async fn a_run_gets_an_empty_home_that_is_removed() {
-    for (marker, entries) in [(false, ""), (true, ".gemini,antigravity-unified-session")] {
+    for (marker, state) in [
+        (false, &[][..]),
+        (true, &[".gemini", "antigravity-unified-session"]),
+    ] {
+        // On macOS the home also leads to the person's keychains.
+        let mut entries = state.to_vec();
+        entries.extend(cfg!(target_os = "macos").then_some("Library"));
+        entries.sort_unstable();
         let computer = Computer::new();
         std::fs::write(computer.home().join(".gemini").join("mcp.json"), "{}")
             .expect("a setting of the person's");
@@ -183,14 +190,13 @@ async fn a_run_gets_an_empty_home_that_is_removed() {
             .strip_prefix("home=")
             .and_then(|run| run.split_once(" entries="))
             .expect("a recorded run");
-        assert_eq!(given, format!("{entries} update=true"));
+        assert_eq!(given, format!("{} update=true", entries.join(",")));
         assert_ne!(Path::new(home), computer.home());
         assert!(!Path::new(home).exists(), "{home} was left behind");
     }
 }
 
-/// The accepted plan: a sign-in kept only as a file is used by running in the
-/// person's home, and the file stays as it was.
+/// The file belongs to the program, so it also has to stay as it was.
 #[tokio::test]
 async fn a_sign_in_kept_as_a_file_is_used_in_the_persons_home() {
     let computer = Computer::new().with("needs-sign-in", "");
@@ -209,9 +215,8 @@ async fn a_sign_in_kept_as_a_file_is_used_in_the_persons_home() {
     assert_eq!(kept, "the program's own");
 }
 
-/// The accepted plan: missing, too old, signed out and an unknown form are told
-/// apart, and a program that is too old is never asked for usage, which it
-/// would take for a prompt.
+/// A program that is too old is never asked for usage, which it would take for a
+/// prompt.
 #[tokio::test]
 async fn each_failure_of_the_program_is_its_own() {
     let missing = Computer::new();
@@ -242,7 +247,6 @@ async fn each_failure_of_the_program_is_its_own() {
     );
 }
 
-/// The accepted plan: a slow program is stopped at the time limit.
 #[tokio::test]
 async fn a_slow_program_is_stopped_with_its_helper() {
     let computer = Computer::new()
@@ -257,8 +261,7 @@ async fn a_slow_program_is_stopped_with_its_helper() {
     assert!(!beats_on(&helper).await);
 }
 
-/// The accepted plan: after a run every process it started is ended, and no
-/// other. The helper holds the outputs open, so waiting for them would hang.
+/// The helper holds the outputs open, so waiting for them would hang.
 #[tokio::test]
 async fn a_process_left_behind_is_ended_and_no_other() {
     let computer = Computer::new().with("leaves-helper", "");
@@ -270,7 +273,6 @@ async fn a_process_left_behind_is_ended_and_no_other() {
     assert!(beats_on(&beats).await, "an unrelated process was ended");
 }
 
-/// The accepted plan: cancelling a read ends its processes too.
 #[tokio::test]
 async fn a_dropped_read_ends_its_processes() {
     let computer = Computer::new()
@@ -289,8 +291,6 @@ async fn a_dropped_read_ends_its_processes() {
     assert!(!beats_on(&helper).await);
 }
 
-/// The accepted plan: a reading every 15 minutes, every 30 with the battery
-/// saver on.
 #[test]
 fn the_program_runs_every_fifteen_minutes_or_thirty_to_save_battery() {
     let policy = Computer::new().adapter(PATIENT).policy();
@@ -302,7 +302,6 @@ fn the_program_runs_every_fifteen_minutes_or_thirty_to_save_battery() {
     assert_eq!(interval.battery_saver_seconds, 30 * 60);
 }
 
-/// The accepted plan: one run at a time.
 #[tokio::test]
 async fn two_reads_never_overlap() {
     let computer = Computer::new().with("takes-turns", "");
@@ -321,8 +320,7 @@ async fn two_reads_never_overlap() {
     assert_eq!(turns, "in out in out ");
 }
 
-/// The accepted plan: Google's real program, signed out, says so to Quota and
-/// opens nothing. It sees a scratch home, never the person's.
+/// It sees a scratch home, never the person's.
 #[tokio::test]
 #[ignore = "runs Google's own program, which the computer must have"]
 async fn the_real_program_reports_signed_out() {

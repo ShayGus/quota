@@ -399,8 +399,8 @@ mod tests {
         assert_eq!(blocked.diagnostic_code(), "blocked");
     }
 
-    /// The accepted plan for Google Antigravity: only a slow program is tried
-    /// again as it is; the others wait for the person to put it in order.
+    /// Trying again helps only a slow program. The others wait for the person to
+    /// put the program in order.
     #[test]
     fn a_program_waits_for_the_person_unless_it_was_only_slow() {
         for (problem, waits) in [

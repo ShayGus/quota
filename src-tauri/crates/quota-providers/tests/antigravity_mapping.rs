@@ -45,9 +45,8 @@ fn instant(text: &str) -> String {
     at.to_rfc3339()
 }
 
-/// The accepted plan: each group keeps Google's name, a share left becomes a
-/// percentage left, and a share Google leaves out stays unknown. A reset at the
-/// Unix epoch is how the program writes a period that has not started.
+/// A share Google leaves out stays unknown, never zero. A reset at the Unix
+/// epoch is how the program writes a period that has not started.
 #[test]
 fn each_group_keeps_its_name_shares_and_resets() {
     let reading = decoded(TWO_GROUPS).expect("the report decodes");
@@ -83,8 +82,7 @@ fn each_group_keeps_its_name_shares_and_resets() {
     );
 }
 
-/// The accepted plan: a Free or Plus plan has a weekly limit only, which is a
-/// whole reading.
+/// A Free or Plus plan has a weekly limit only.
 #[test]
 fn a_weekly_limit_alone_is_a_complete_reading() {
     let reading = decoded(WEEKLY_ONLY).expect("the report decodes");
@@ -97,8 +95,8 @@ fn a_weekly_limit_alone_is_a_complete_reading() {
     assert!(reading.is_complete());
 }
 
-/// The accepted plan: a group is never presented as the whole account, even
-/// when Google's name for it is the word Quota uses for that.
+/// Not even when Google's name for the group is the word Quota uses for the
+/// whole account.
 #[test]
 fn a_group_is_never_the_whole_account() {
     let renamed = WEEKLY_ONLY.replace("Gemini Models", "Account");
@@ -108,8 +106,7 @@ fn a_group_is_never_the_whole_account() {
     assert_ne!(weekly.scope.resource().as_str(), ACCOUNT_RESOURCE);
 }
 
-/// The accepted plan: an answer in an unknown form is said to be one, never
-/// shown as an account without limits.
+/// The other way to read these would be an account without limits.
 #[test]
 fn an_unknown_form_is_refused() {
     for report in [

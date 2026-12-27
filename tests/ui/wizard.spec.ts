@@ -234,8 +234,6 @@ test.describe("add-account wizard", () => {
     });
   }
 
-  // The accepted plan for Google Antigravity: Connect says what its own program
-  // needs, and each failure of that program says its own way out.
   test("Google Antigravity says how to prepare its own program", async ({ open }) => {
     const host = await open(scenario("settings"), CONNECT);
     const { page } = host;

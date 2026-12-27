@@ -261,8 +261,8 @@ only native units with no denominator, and an account with an unlimited window.
 
 ## Registry
 
-`ProviderRegistry::production(secrets)` holds the twelve real adapters and the credential
-store Quota's own sign-ins live in. Async callers obtain it with
+`ProviderRegistry::production(secrets)` holds the thirteen real adapters and the
+credential store Quota's own sign-ins live in. Async callers obtain it with
 `secrets::system(identifier).await`; [the `secrets` API documentation](src/secrets.rs)
 owns the identifier isolation, unavailable-store behavior, and runtime constraints.
 `ProviderRegistry::with_fixture(secrets)` adds the fixture when the feature is on.
@@ -307,6 +307,8 @@ backend; `http::ProviderHttp` installs that crypto provider once on first use.
 | `tests/codex_mapping.rs`         | Codex decoding: durations, categories, overspend, missing windows, unusable numbers                                |
 | `tests/claude_mapping.rs`        | Claude decoding: fixed windows, named limits, model scope, the extra-spend cap, boundaries                         |
 | `tests/opencode_go_mapping.rs`   | `OpenCode` Go decoding, including the monthly window                                                               |
+| `tests/antigravity_mapping.rs`   | Antigravity decoding: groups, shares, missing shares, weekly-only plans, unknown forms                             |
+| `tests/antigravity_program.rs`   | how Antigravity's program is found, run, stopped and cleaned up after, with a stand-in for it                      |
 | `tests/fixture_isolation.rs`     | multi-account isolation through the compiled fixture adapter                                                       |
 | `tests/platform_contract.rs`     | profile and application-data paths for all four platforms, and refusal to open a foreign platform's store          |
 | `tests/secret_store_contract.rs` | async read/write/delete and connection isolation; optional host-store identifier isolation                         |

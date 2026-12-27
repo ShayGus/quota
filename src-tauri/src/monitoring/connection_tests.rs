@@ -62,8 +62,6 @@ fn terminal_failures_report_and_log_a_sanitized_reason() {
     std::fs::remove_file(path).expect("the log can be removed");
 }
 
-/// The accepted plan for Google Antigravity: a program that is missing, too old,
-/// signed out or too slow each says its own next step.
 #[test]
 fn each_problem_of_a_providers_program_says_its_own_next_step() {
     for (problem, next_step) in [

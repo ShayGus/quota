@@ -116,8 +116,6 @@ test.describe("popover", () => {
     await expect(host.page.getByRole("article")).toHaveCount(8);
   });
 
-  // The accepted plan for Google Antigravity: each group of models keeps its own
-  // limits, and none is shown as the whole account's.
   test("a Google Antigravity card shows the limits of each group of models", async ({
     open,
   }) => {
@@ -126,6 +124,26 @@ test.describe("popover", () => {
     await expect(card).toContainText("Gemini Models");
     await expect(card).toContainText("Claude and GPT models");
     await host.screenshotFull("antigravity-card");
+
+    // A name on two lines and a long reset line leave the rings level and every
+    // word inside its own column.
+    const tops = await card
+      .locator(".ring")
+      .evaluateAll((rings) => rings.map((ring) => ring.getBoundingClientRect().top));
+    expect(tops).toHaveLength(3);
+    expect(new Set(tops).size).toBe(1);
+    const cut = await card
+      .locator(".reset-label")
+      .evaluateAll((lines) =>
+        lines
+          .filter((line) => line.scrollWidth > line.clientWidth)
+          .map((l) => l.innerHTML),
+      );
+    expect(cut).toEqual([]);
+
+    await card.getByRole("button", { name: /1 model limit/ }).click();
+    await expect(card.getByText("Claude and GPT models weekly")).toBeVisible();
+    await host.screenshotFull("antigravity-card-expanded");
   });
 
   test("a TypeSafe credit balance shows what is left and the first credit to expire", async ({
