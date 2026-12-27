@@ -335,10 +335,10 @@ If a screen is unplugged, or a screen's resolution or scale changes, and the wid
 left partly off the screens, it moves back just inside the nearest one; it returns to its
 saved place when that screen layout does.
 
-Its background is see-through, so you can read what's behind it, while its numbers and its
-coloured rim stay solid. Point at it and it turns solid. Because a click then lands on the
-widget, drag it aside to click something underneath. The rim turns amber while a limit is
-low, and the widget flashes when a limit runs low.
+Its background is slightly see-through, so you can tell what's behind it, while its
+numbers and its coloured rim stay solid. Point at it and it turns solid. Because a click
+then lands on the widget, drag it aside to click something underneath. The rim turns amber
+while a limit is low, and the widget flashes when a limit runs low.
 
 To find it, click the tray icon, choose **Find widget** in the tray menu, or press
 **Ctrl+Alt+Q**: it comes to the front, its rim flashes, and rings spread from it. To
@@ -364,23 +364,25 @@ website, such as TypeSafe, the sign-in window opens again, as it does from the f
 window. If Quota cannot start the reconnect, the details say why.
 
 In the compact layout, the widget is a list with one row per account, as wide as its
-widest row. Click a row for its details: each limit in full words, when it resets, when it
-was last checked, a **Reconnect** button if it needs one, and **Open full window**. Near
-the bottom of the screen they open upward. Click the row again, press Esc, or click
-another app to close them.
+widest row. A line holds at most two limits: the account's own come first, then each model
+group's together, and a group that doesn't fit starts the next line. Credits are whole
+numbers, rounded down; the details have the exact balance. Click a row for its details:
+each limit in full words, when it resets, when it was last checked, a **Reconnect** button
+if it needs one, and **Open full window**. Near the bottom of the screen they open upward.
+Click the row again, press Esc, or click another app to close them.
 
 The overview layout picks the widget's look: **Donuts** gives a strip of small rings,
 **Compact** gives the list. Both label a limit by its period, **H** for the 5-hour window,
-**D** daily, **W** weekly and **M** monthly, with **C** for credit and a word such as
-**Fable** for one model's limit. A limit the provider didn't report, or that the plan
-doesn't include, is left out of the widget; the full window still lists it. A dash on a
-limit means Quota couldn't read the provider's answer, and a lone dash means the account
-has no limits to show.
+**D** daily, **W** weekly and **M** monthly, with **C** for credit. The list adds a
+model's name after the letter, such as **W Fable** for Fable's weekly limit. A limit the
+provider didn't report, or that the plan doesn't include, is left out of the widget; the
+full window still lists it. A dash on a limit means Quota couldn't read the provider's
+answer, and a lone dash means the account has no limits to show.
 
 <table>
   <tr>
     <td valign="top" width="50%"><img src="images/widget-rings.png" alt="The mini widget as a strip of rings"><br><sub>Rings: the ring strip</sub></td>
-    <td valign="top" width="50%"><img src="images/widget-list.png" alt="The mini widget as a compact list, one row per account"><br><sub>Compact: the list</sub></td>
+    <td valign="top" width="50%"><img src="images/widget-list.png" alt="The mini widget as a compact list: one row per account, at most two limits on a line"><br><sub>Compact: the list</sub></td>
   </tr>
 </table>
 

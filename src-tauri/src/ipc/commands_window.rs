@@ -155,7 +155,7 @@ pub async fn fit_widget(
     content_height: u32,
     direction: WidgetGrowth,
 ) -> Result<FitWidget, CommandError> {
-    use crate::platform::widget::{self, Placement, WorkArea};
+    use crate::platform::widget::{self, Placement, WidthAnchor, WorkArea};
     let native = window::get(&state.app, widget::LABEL)?;
     let monitor = native
         .current_monitor()
@@ -196,15 +196,22 @@ pub async fn fit_widget(
         scale,
     );
     let width = widget::clamp_width(f64::from(content_width));
-    let anchor = widget::take_anchor();
-    let outer_x = widget::left_edge_after(
-        anchor,
-        position.x,
-        outer.width,
-        (width * scale).round() + f64::from(outer.width.saturating_sub(inner.width)),
-        widget::physical_rect(area.position, area.size),
-        scale,
-    );
+    let bounds = widget::physical_rect(area.position, area.size);
+    let outer_width = (width * scale).round() + f64::from(outer.width.saturating_sub(inner.width));
+    // A widget left against the right side opens there again, however much its
+    // width has changed since, as after an update that draws it narrower.
+    let on_saved_spot = widget::is_on_saved_spot(&state, position).await;
+    let (anchor, from_width) = match widget::take_anchor() {
+        WidthAnchor::Left if on_saved_spot => {
+            match widget::saved_against_right(&state, bounds, scale).await {
+                Some(saved) => (WidthAnchor::Right, saved),
+                None => (WidthAnchor::Left, f64::from(outer.width)),
+            }
+        }
+        anchor => (anchor, f64::from(outer.width)),
+    };
+    let outer_x =
+        widget::left_edge_after(anchor, position.x, from_width, outer_width, bounds, scale);
     native
         .set_size(LogicalSize::new(width, fitted.height))
         .map_err(|_| window::failed("fit_window_size"))?;
@@ -220,13 +227,12 @@ pub async fn fit_widget(
         // screen is only away for now, as `widget::show` says, or save the corner
         // as a spot the person chose. So only a widget on its saved spot follows.
         let shrank_up = direction == WidgetGrowth::Up && f64::from(content_height) < current;
-        let stayed_snapped = outer_x != position.x
-            && anchor == widget::WidthAnchor::Resting
-            && widget::is_on_saved_spot(&state, position).await;
+        let stayed_snapped = outer_x != position.x && anchor != WidthAnchor::Left && on_saved_spot;
         if shrank_up || stayed_snapped {
             let resting = WidgetPosition {
                 x: outer_x,
                 y: fitted.outer_y,
+                width: Some(whole_pixels(outer_width)),
             };
             widget::save_resting_position(&state, resting).await;
         }
@@ -274,6 +280,17 @@ pub async fn open_provider_usage_page(
         return Err(CommandError::UnsupportedProvider { provider_id });
     };
     crate::bootstrap_helpers::open_external(&state.app, url)
+}
+
+/// A window's length in whole pixels, for the saved spot.
+fn whole_pixels(length: f64) -> u32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a clamped width times a screen's scale is positive and well inside u32"
+    )]
+    let pixels = length.round().max(0.0) as u32;
+    pixels
 }
 
 fn window_state_response(state: WindowModelState) -> WindowStateResponse {

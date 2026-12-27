@@ -3,7 +3,46 @@
  * to the full window.
  */
 import { expect, test } from "./harness";
-import { defaultPreferences, scenario } from "./scenarios";
+import type { Page } from "@playwright/test";
+
+import type { AccountSnapshot } from "../../src/generated/bindings";
+import { defaultPreferences, scenario, widgetEveryLimit, widgetMix } from "./scenarios";
+
+/** The list showing `accounts`, in one theme. */
+const listOf = (accounts: readonly AccountSnapshot[], theme: "dark" | "light" = "dark") =>
+  scenario("widget", {
+    accounts,
+    preferences: defaultPreferences({ view: "widget", indicator_style: "bar", theme }),
+  });
+
+/** Each account's name, whether it is cut, and its limits line by line, as drawn. */
+function drawn(page: Page) {
+  return page.locator(".widget-row").evaluateAll((rows) =>
+    rows.map((row) => {
+      const label = row.querySelector<HTMLElement>(".widget-row-label");
+      const lines = new Map<number, string[]>();
+      for (const limit of row.querySelectorAll(".widget-limit")) {
+        const top = Math.round(limit.getBoundingClientRect().top);
+        const words = [...limit.querySelectorAll(".widget-limit-tag, .widget-value")];
+        lines.set(top, [
+          ...(lines.get(top) ?? []),
+          words.map((word) => word.textContent.trim()).join(" "),
+        ]);
+      }
+      const first = row.querySelector(".widget-limit");
+      const middle = (element: Element | null): number => {
+        const box = element?.getBoundingClientRect();
+        return box === undefined ? 0 : (box.top + box.bottom) / 2;
+      };
+      return {
+        name: label?.textContent ?? "",
+        cut: label !== null && label.scrollWidth > label.clientWidth,
+        lines: [...lines.values()],
+        nameOffFirstLine: first === null ? 0 : Math.abs(middle(label) - middle(first)),
+      };
+    }),
+  );
+}
 
 test.describe("widget", () => {
   test("shows the rings and expands to the full window", async ({ open }) => {
@@ -40,7 +79,100 @@ test.describe("widget", () => {
       .poll(async () => (await host.callsTo("fit_widget")).at(-1)?.args)
       .toMatchObject({ contentWidth: Math.ceil(box?.width ?? 0) });
     await host.screenshot("widget-bars");
-    await host.screenshotFull("widget-list");
+  });
+
+  // Source for the next three: the plan for the two-limit list, as approved.
+  for (const theme of ["dark", "light"] as const) {
+    test(`six accounts fit with no name cut, two limits a line, ${theme}`, async ({
+      open,
+    }) => {
+      const host = await open(listOf(widgetMix(), theme), "#/widget");
+      const { page } = host;
+      await page.setViewportSize({ width: 400, height: 172 });
+      await expect(page.locator(".widget-row")).toHaveCount(6);
+      const rows = await drawn(page);
+      expect(rows.filter((row) => row.cut)).toEqual([]);
+      const lines = Object.fromEntries(rows.map((row) => [row.name, row.lines]));
+      expect(lines).toEqual({
+        OpenRouter: [["C $12.40"]],
+        TypeSafe: [["C $6.15"]],
+        "Ollama Cloud": [["H 76%", "W 58%"]],
+        "Google Antigravity": [
+          ["H Gemini 42%", "W Gemini 98%"],
+          ["H Claude 100%", "W Claude 71%"],
+        ],
+        Claude: [["W 71%", "W Fable 45%"]],
+        Codex: [["W 88%", "C 48,317"]],
+      });
+      for (const row of rows) expect(row.nameOffFirstLine).toBeLessThanOrEqual(3);
+      const box = await page.locator(".widget").boundingBox();
+      expect(box?.width ?? 0).toBeLessThan(400);
+      await page.setViewportSize({ width: Math.ceil(box?.width ?? 0), height: 100 });
+      await host.screenshotFull(theme === "dark" ? "widget-list" : "widget-list-light");
+    });
+
+    test(`one to five limits an account wrap in twos, ${theme}`, async ({ open }) => {
+      const host = await open(listOf(widgetEveryLimit(), theme), "#/widget");
+      const { page } = host;
+      await page.setViewportSize({ width: 400, height: 400 });
+      await expect(page.locator(".widget-row")).toHaveCount(7);
+      const rows = await drawn(page);
+      const linesOf = (name: string) =>
+        rows.find((row) => row.name.startsWith(name))?.lines;
+      expect(linesOf("Claude · Work")).toEqual([
+        ["H 64%", "W 71%"],
+        ["W Fable 45%", "W Opus 52%"],
+        ["Extra $15.00"],
+      ]);
+      expect(linesOf("Claude · A long")).toEqual([["H 80%", "W 66%"], ["W Fable 12%"]]);
+      expect(linesOf("Grok")).toEqual([["W 83%"]]);
+      await expect(page.locator(".widget-limit.low")).toHaveText("W Fable12%");
+      await expect(page.locator(".widget-row.last-known")).toHaveCount(1);
+      await expect(page.locator(".widget-row-status")).toHaveText("Reconnect");
+      const box = await page.locator(".widget").boundingBox();
+      expect(box?.width ?? 0).toBeLessThanOrEqual(400);
+      await host.screenshot(`widget-list-every-limit-${theme}`, page.locator(".widget"));
+    });
+  }
+
+  test("a model's letter and gauge take its period's color, amber when low", async ({
+    open,
+  }) => {
+    const host = await open(listOf(widgetEveryLimit()), "#/widget");
+    const { page } = host;
+    const colors = (row: string) =>
+      page
+        .locator(".widget-row", { hasText: row })
+        .locator(".widget-limit")
+        .evaluateAll((limits) =>
+          limits.map((limit) => {
+            const letter =
+              limit.querySelector(".widget-limit-letter") ??
+              limit.querySelector(".widget-limit-tag");
+            const gauge = limit.querySelector(".widget-limit-gauge > span");
+            return {
+              letter: letter === null ? "" : getComputedStyle(letter).color,
+              gauge: gauge === null ? "" : getComputedStyle(gauge).backgroundColor,
+            };
+          }),
+        );
+    await expect(page.locator(".widget-row").first()).toBeVisible();
+    const [, weekly, fable] = await colors("Claude · Work");
+    expect(fable).toEqual(weekly);
+    const [, plain, low] = await colors("Claude · A long");
+    expect(low?.letter).toBe(plain?.letter);
+    // `--widget-rim-low` in the dark theme.
+    expect(low?.gauge).toBe("rgb(244, 192, 116)");
+  });
+
+  test("accounts with one limit each stay in one column", async ({ open }) => {
+    const single = widgetMix().filter((entry) => entry.windows.length === 1);
+    const host = await open(listOf(single), "#/widget");
+    const { page } = host;
+    await expect(page.locator(".widget-row")).toHaveCount(2);
+    const box = await page.locator(".widget").boundingBox();
+    expect(box?.width ?? 0).toBeLessThan(200);
+    await host.screenshot("widget-list-one-column", page.locator(".widget"));
   });
 
   test("every row's limits start at the same point, in columns of one width", async ({
@@ -104,7 +236,7 @@ test.describe("widget", () => {
       list.evaluate((element) => getComputedStyle(element).backgroundColor);
     const rim = (): Promise<string> =>
       list.evaluate((element) => getComputedStyle(element).boxShadow);
-    await expect.poll(fill).toContain("0.75");
+    await expect.poll(fill).toContain("0.9");
     const before = await rim();
     expect(before).toContain("inset");
     await page.locator(".widget-row").first().hover();
@@ -112,6 +244,20 @@ test.describe("widget", () => {
     await expect.poll(fill).toMatch(/^rgb\(\d+, \d+, \d+\)$/);
     expect(await rim()).toBe(before);
     await host.screenshot("widget-list-solid");
+  });
+
+  test("the ring strip is as see-through as the list", async ({ open }) => {
+    const host = await open(
+      scenario("widget", { preferences: defaultPreferences({ view: "widget" }) }),
+      "#/widget",
+    );
+    await expect
+      .poll(() =>
+        host.page
+          .locator(".widget-strip")
+          .evaluate((element) => getComputedStyle(element).backgroundColor),
+      )
+      .toContain("0.9");
   });
 
   test("a row opens its details, which never make the list wider", async ({ open }) => {

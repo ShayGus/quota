@@ -26,6 +26,7 @@ import {
   keyMonthSpend,
 } from "../../shared/format/group";
 import {
+  formatNumber,
   moneyLeft,
   remainingPercent,
   type Severity,
@@ -88,6 +89,8 @@ export interface WidgetRow {
   /** A share draws a bar in its period's colour; an amount is only words. */
   readonly kind: "share" | "amount";
   readonly period: Period;
+  /** The model or model group it is a limit of, or `null` for the account's own. */
+  readonly group: string | null;
   readonly fraction: number | null;
   /** `41%`, `$15.00`, `62,500 credits`, `—`. */
   readonly value: string;
@@ -283,6 +286,7 @@ function describe(
       name: "Spent this month",
       kind: "amount",
       period: "monthly",
+      group: null,
       fraction: null,
       value: spent ?? "—",
       brief: spent ?? "—",
@@ -377,6 +381,7 @@ function row(
     name: windowLabel(window),
     kind: gauge || (money === null && (fraction !== null || !known)) ? "share" : "amount",
     period: window.category,
+    group: toneOf(window) === "model" ? window.scope.resource : null,
     fraction,
     value,
     brief: known ? briefOf(window, value) : value,
@@ -389,9 +394,20 @@ function row(
   };
 }
 
-/** A count without its unit, since a row's label says what it counts. */
-function briefOf(window: QuotaWindow, value: string): string {
-  return window.measurement.kind === "quantity" ? (value.split(" ")[0] ?? value) : value;
+/**
+ * A count without its unit, since a row's label says what it counts. Credits are
+ * whole, rounded down so they never read as more than there are; under 1 they
+ * keep their decimals, which are then all there is.
+ */
+function briefOf({ measurement }: QuotaWindow, value: string): string {
+  if (measurement.kind !== "quantity") {
+    return value;
+  }
+  const { unit, remaining, used } = measurement.value;
+  const amount = remaining ?? used;
+  return unit.kind === "credits" && amount !== null && Math.abs(amount) >= 1
+    ? formatNumber(Math.floor(amount), 0)
+    : (value.split(" ")[0] ?? value);
 }
 
 /** A value in full words: what is left of a share or of money, or a count. */
@@ -480,7 +496,7 @@ function ringsOf(rows: readonly WidgetRow[]): readonly WidgetRing[] {
 }
 
 /** The letter each standard period goes by, on a tile and on a row. */
-const LETTERS: Record<Exclude<Period, "custom">, string> = {
+export const LETTERS: Record<Exclude<Period, "custom">, string> = {
   session: "H",
   daily: "D",
   weekly: "W",

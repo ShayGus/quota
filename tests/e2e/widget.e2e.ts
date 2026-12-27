@@ -6,7 +6,7 @@
  * Everything goes through WebDriver, inside a throwaway profile, so these run
  * on CI's machines and touch no real mouse or keyboard.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 
@@ -177,7 +177,7 @@ describe("the compact mini widget", () => {
         'return getComputedStyle(document.querySelector(".widget-list")).backgroundColor',
       );
     await waitFor("the see-through background", async () =>
-      (await fill()).includes("0.75") ? true : null,
+      (await fill()).includes("0.9") ? true : null,
     );
     await session.pointAt(await session.find(".widget-row"));
     await waitFor("the solid background", async () =>
@@ -298,6 +298,62 @@ describe("the compact mini widget", () => {
         (seen) => Math.abs(seen.x + seen.width - (area.right - margin)) <= 2,
       );
       await app.stop();
+    });
+
+    // Source: the plan for the two-limit list. A 400 px list that touched the
+    // right side before the update must touch it the first time it opens after.
+    it("opens at the right side again, even from a spot saved without a width", async () => {
+      const { world, app } = await startList("widget-reopen-right");
+      await fitted(app, "the list");
+      const scale = await scaleOf(app);
+      const margin = 8 * scale;
+      const { area, width } = widgetWindow();
+      const y = area.top + 200 * scale;
+      const atRight = (seen: NativeWindow): boolean =>
+        Math.abs(seen.x + seen.width - (area.right - margin)) <= 2 &&
+        Math.abs(seen.width - width) <= 2;
+      const file = join(world.config, DEV_IDENTIFIER, "sample", "preferences.json");
+      const saved = (): RegExpExecArray | null =>
+        /"widget_position":\s*(\{[^}]*\})/.exec(readFileSync(file, "utf8"));
+      const reopen = async (): Promise<RunningApp> => {
+        const again = await world.launch(SAMPLE_APP);
+        await again.session.switchTo(await findWindow(again.session, "widget"));
+        await waitFor("the list", () =>
+          again.session.evaluate<boolean>(
+            "return document.querySelector('.widget-row') !== null",
+          ),
+        );
+        await fitted(again, "the list");
+        return again;
+      };
+
+      moveNativeWindow(WIDGET_TITLE, area.right - width - 15 * scale, y);
+      await settled("the widget to snap right", atRight);
+      await waitFor("the spot to be saved with its width", () =>
+        Promise.resolve(
+          saved()?.[1]?.includes(`"width": ${String(width)}`) ? true : null,
+        ),
+      );
+      await app.stop();
+
+      const second = await reopen();
+      await settled("the widget to reopen at the right", atRight);
+      await second.stop();
+
+      // What a version before widths saved for a 400 px list snapped right.
+      const old = { x: Math.round(area.right - margin - WIDEST * scale), y };
+      writeFileSync(
+        file,
+        readFileSync(file, "utf8").replace(
+          /("widget_position":\s*)\{[^}]*\}/,
+          (_all, key: string) => `${key}${JSON.stringify(old)}`,
+        ),
+      );
+      expect(width).toBeLessThan(WIDEST * scale);
+      const third = await reopen();
+      await settled("the narrower list to open at the right", atRight);
+      await world.screenshot(third.session, "widget-reopened-right");
+      await third.stop();
     });
 
     it("draws its rings centred around itself and takes them away again", async () => {

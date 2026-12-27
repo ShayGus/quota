@@ -93,7 +93,7 @@
 }
 
 .widget {
-  --widget-alpha: 0.75;
+  --widget-alpha: 0.9;
   --widget-shadow: var(--widget-halo);
   --widget-rim: var(--widget-rim-rest);
   position: relative;
@@ -780,7 +780,9 @@
   display: grid;
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
-  align-items: center;
+  /* A name stays on the first line of a row with more than one. */
+  align-items: start;
+  align-content: center;
   min-height: 20px;
   /* No side padding: a subgrid takes it from its first and last columns, so they
    * would end up narrower. The empty last column keeps the gap on the right. */
@@ -804,7 +806,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  max-width: 144px;
+  max-width: 148px;
   padding-left: 4px;
   font-size: 11.5px;
   font-weight: 650;
@@ -854,6 +856,15 @@
   align-items: baseline;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* A model group that didn't fit on the line before. */
+.widget-limit.starts-line {
+  grid-column-start: 1;
+}
+
+.widget-limit-letter {
+  color: var(--period);
 }
 
 .widget-limit-tag {

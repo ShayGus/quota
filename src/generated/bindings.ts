@@ -2097,14 +2097,19 @@ export type WidgetGrowth =
 "up";
 
 /**
- *  Where the mini widget was last left: its top-left corner in physical
- *  screen pixels, which is what the system reports and accepts.
+ *  Where the mini widget was last left: its top-left corner and its width in
+ *  physical screen pixels, which is what the system reports and accepts.
  */
 export type WidgetPosition = {
 	/**  Pixels from the left of the virtual desktop. */
 	x: number,
 	/**  Pixels from the top of the virtual desktop. */
 	y: number,
+	/**
+	 *  How wide the widget was there, which says where its right edge was. A
+	 *  spot saved before the width was has none.
+	 */
+	width?: number | null,
 };
 
 /**  A confirmed overview mode change, or the state that was actually reached. */

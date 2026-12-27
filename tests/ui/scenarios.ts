@@ -199,6 +199,145 @@ export function antigravityAccount(): AccountSnapshot {
   });
 }
 
+/** A credit balance in dollars, with no top-up to measure it from. */
+function dollarBalance(id: string, provider: ProviderId, order: number, cents: number) {
+  return account(
+    id,
+    provider,
+    order,
+    [
+      quotaWindow(
+        `${id}-balance`,
+        "custom",
+        {
+          kind: "money",
+          value: {
+            currency: "USD",
+            scale: 2,
+            used_minor_units: null,
+            remaining_minor_units: cents,
+            limit_minor_units: null,
+          },
+        },
+        { label: "Credits", role: "credit_balance", boundaryAt: null },
+      ),
+    ],
+    { unrankedReason: "no_included_allowance" },
+  );
+}
+
+/** One model's weekly limit beside a Claude plan's own. */
+function modelWeekly(model: string, remaining: number) {
+  return quotaWindow(`claude-${model}`, "weekly", percent(remaining), {
+    resource: `model ${model}`,
+    label: model,
+    boundaryAt: "2026-10-05T09:00:00.000Z",
+  });
+}
+
+/** Only the weekly limit, as a plan without a 5-hour one reports it. */
+const onlyWeekly = (prefix: string, remaining: number) =>
+  sessionAndWeekly(prefix, 100, remaining).slice(1);
+
+/** A Codex plan's weekly limit and its credits, which come with long decimals. */
+function codexWithCredits(): AccountSnapshot {
+  return account(
+    "acct-codex-credits",
+    "codex",
+    6,
+    [
+      ...onlyWeekly("xc", 88),
+      quotaWindow(
+        "xc-credits",
+        "custom",
+        {
+          kind: "quantity",
+          value: {
+            unit: { kind: "credits" },
+            precision: 9,
+            used: null,
+            remaining: 48317.52846,
+            limit: null,
+          },
+        },
+        { label: "Credits", role: "credit_balance", boundaryAt: null },
+      ),
+    ],
+    { rank: 88 },
+  );
+}
+
+/**
+ * Six accounts with one, two and four limits, credits beside dollars: the mix
+ * whose names the list used to cut.
+ */
+export function widgetMix(): AccountSnapshot[] {
+  return [
+    dollarBalance("acct-or-dollars", "openrouter", 1, 1240),
+    dollarBalance("acct-ts-dollars", "typesafe", 2, 615),
+    account("acct-ollama", "ollama_cloud", 3, sessionAndWeekly("o", 76, 58), {
+      rank: 58,
+    }),
+    antigravityAccount(),
+    account(
+      "acct-claude-fable",
+      "claude",
+      5,
+      [...onlyWeekly("cf", 71), modelWeekly("Fable", 45)],
+      { rank: 45 },
+    ),
+    codexWithCredits(),
+  ];
+}
+
+/**
+ * One to five limits an account, two accounts of one provider with a long
+ * nickname, and one each that is low, offline or must be reconnected.
+ */
+export function widgetEveryLimit(): AccountSnapshot[] {
+  const spend = quotaWindow(
+    "cl-extra",
+    "monthly",
+    {
+      kind: "money",
+      value: {
+        currency: "USD",
+        scale: 2,
+        used_minor_units: 500,
+        remaining_minor_units: 1500,
+        limit_minor_units: 2000,
+      },
+    },
+    { label: "Extra usage", role: "extra_spend_cap" },
+  );
+  const [, , , offline, , reconnect] = overviewAccounts();
+  return [
+    account(
+      "acct-claude-five",
+      "claude",
+      1,
+      [
+        ...sessionAndWeekly("c5", 64, 71),
+        modelWeekly("Fable", 45),
+        modelWeekly("Opus", 52),
+        spend,
+      ],
+      { nickname: "Work", rank: 45 },
+    ),
+    account(
+      "acct-claude-three",
+      "claude",
+      2,
+      [...sessionAndWeekly("c3", 80, 66), modelWeekly("Fable", 12)],
+      { nickname: "A long nickname typed without thinking of the room", rank: 12 },
+    ),
+    antigravityAccount(),
+    codexWithCredits(),
+    account("acct-grok-weekly", "grok", 7, onlyWeekly("g", 83), { rank: 83 }),
+    ...[offline, reconnect].filter((entry) => entry !== undefined),
+  ];
+}
+
 /**
  * The README's overview: a Codex account running low, a Claude account with
  * room left, and an OpenRouter prepaid balance.
