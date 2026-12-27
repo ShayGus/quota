@@ -1,8 +1,8 @@
 /**
  * Tailscale as one journey sees it: a stand-in for its program, which answers
  * with the status written here (`src-tauri/examples/tailscale_stand_in.rs`).
- * The real one is never run, so no journey reads the network of the person
- * running it.
+ * The real one is never run, so no journey reads the runner's Tailscale
+ * network.
  */
 import {
   copyFileSync,

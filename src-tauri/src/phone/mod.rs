@@ -1,9 +1,10 @@
 //! The optional phone page: a read-only copy of the overview for a phone.
 //!
-//! It is off until the person turns it on. Quota then serves it on every
-//! network this computer is on, and owns its lock. The person picks which of
-//! the computer's addresses their phone opens. No route changes anything but
-//! the list of paired phones.
+//! It is off until the person turns it on, and then answers on this computer
+//! alone, as an earlier version always did. Picking one of the computer's
+//! addresses for a phone lets it answer on every network the computer is on.
+//! Quota owns its lock. No route changes anything but the list of paired
+//! phones.
 
 mod addresses;
 mod http;
@@ -27,7 +28,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
-use addresses::Tailscale;
+use addresses::{Tailnet, Tailscale};
 use pairing::Pairing;
 pub(crate) use source::HostSource;
 #[cfg(feature = "sample-data")]
@@ -51,7 +52,7 @@ pub struct PhonePageService {
     source: Arc<dyn PhonePageSource>,
     clock: Arc<dyn Clock>,
     pairing: Arc<Mutex<Pairing>>,
-    tailscale: Tailscale,
+    tailnet: Arc<Tailnet>,
     /// Held while settings change, so two changes never fight over the port.
     running: Mutex<Running>,
 }
@@ -82,9 +83,9 @@ impl PhonePageService {
             clock,
             pairing: Arc::default(),
             #[cfg(not(feature = "sample-data"))]
-            tailscale: Tailscale::default(),
+            tailnet: Arc::new(Tailnet::new(Tailscale::default())),
             #[cfg(feature = "sample-data")]
-            tailscale: stand_in::chosen(),
+            tailnet: Arc::new(Tailnet::new(stand_in::chosen())),
             running: Mutex::new(Running {
                 config: settings::unset(),
                 state: PhonePageState::Off,
@@ -163,7 +164,7 @@ impl PhonePageService {
     pub async fn addresses(&self) -> Vec<PhoneAddress> {
         // Copied out: Tailscale may take seconds, and the settings stay usable.
         let config = self.running.lock().await.config.clone();
-        addresses::all(&self.tailscale, &config).await
+        addresses::all(&addresses::networks(), &self.tailnet, &config).await
     }
 
     /// Issues a one-time code, replacing any code still waiting.
@@ -237,7 +238,9 @@ impl PhonePageService {
             .await
             .map_err(|error| persistence(&error))?;
         for port in settings::ports(config, !phones.is_empty()) {
-            if let Ok(listener) = server::listen(port).await {
+            if server::is_unused(port)
+                && let Ok(listener) = server::listen(port, config.every_network).await
+            {
                 return Ok(Some(listener));
             }
         }
@@ -290,7 +293,7 @@ impl PhonePageService {
         // A port let go and opened again could be another program's by then.
         let listener = match held {
             Some(held) => Ok(held),
-            None => server::listen(config.port).await,
+            None => server::listen(config.port, config.every_network).await,
         };
         match listener {
             Ok(listener) => {
@@ -310,6 +313,7 @@ impl PhonePageService {
             source: self.source.clone(),
             clock: self.clock.clone(),
             pairing: self.pairing.clone(),
+            tailnet: self.tailnet.clone(),
         };
         tokio::spawn(server::serve(listener, Arc::new(site)))
     }

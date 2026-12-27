@@ -18,6 +18,9 @@ pub struct PhonePageConfig {
     /// The Tailscale sign-in every request must also carry. Only a version
     /// that could still set one left it here.
     pub tailscale_login: Option<String>,
+    /// Whether it is served on every network this computer is on, as the person
+    /// allowed. Otherwise only this computer reaches it.
+    pub every_network: bool,
 }
 
 /// One paired phone. It carries no key: only the store holds the key's hash.

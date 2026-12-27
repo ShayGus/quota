@@ -1,8 +1,8 @@
 //! The page's server: who may ask, and what each path answers.
 //!
-//! The server listens on every network, so anyone near can ask, and can write
-//! any header. A header can refuse a request and never admits one. Only a
-//! paired phone's cookie admits.
+//! Once the person allows it, the server listens on every network, so anyone
+//! near can ask, and can write any header. A header can refuse a request and
+//! never admits one. Only a paired phone's cookie admits.
 //!
 //! Most phones ask over plain HTTP, which their own network can read. Tailscale
 //! encrypts what it carries, and an address of the person's own can be HTTPS.
@@ -15,12 +15,13 @@ use chrono::{DateTime, Utc};
 use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError, StoredPhone};
 use tokio::io::AsyncReadExt;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::{TcpListener, TcpSocket, TcpStream};
 use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
 
+use super::addresses::Tailnet;
 use super::pairing::{Pairing, hash, new_key};
-use super::settings::{answers_to, name_of};
+use super::settings::{is_own, is_tailscale_name, name_of};
 use super::{MAX_PHONES, PhonePageSource, http};
 use http::{Rejection, Request, Response};
 
@@ -51,13 +52,43 @@ pub(super) struct Site {
     pub(super) source: Arc<dyn PhonePageSource>,
     pub(super) clock: Arc<dyn Clock>,
     pub(super) pairing: Arc<Mutex<Pairing>>,
+    pub(super) tailnet: Arc<Tailnet>,
 }
 
-/// Opens the listener on every network of this computer.
-pub(super) async fn listen(port: u16) -> std::io::Result<TcpListener> {
+/// The two ends of one connection.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Ends {
+    pub(super) visitor: IpAddr,
+    /// The address of this computer the visitor connected to.
+    pub(super) here: IpAddr,
+}
+
+/// Whether no program has `port` on any network. It accepts nobody meanwhile.
+///
+/// A page opened here first can move to every network later, and Windows would
+/// not say before then that another program answers there.
+pub(super) fn is_unused(port: u16) -> bool {
+    TcpSocket::new_v4().is_ok_and(|socket| {
+        // As every listener here does, or a port just left would seem taken. On
+        // Windows the same option would share a port that is in use.
+        #[cfg(not(windows))]
+        if socket.set_reuseaddr(true).is_err() {
+            return false;
+        }
+        socket.bind((Ipv4Addr::UNSPECIFIED, port).into()).is_ok()
+    })
+}
+
+/// Opens the listener, on this computer alone or on every network it is on.
+pub(super) async fn listen(port: u16, every_network: bool) -> std::io::Result<TcpListener> {
+    let local = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+    if !every_network {
+        return Ok(local);
+    }
     // Windows lets two programs share a port when only one of them asks for
-    // every network, and each then gets a part of the visitors.
-    drop(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?);
+    // every network, and each then gets a part of the visitors. The local one
+    // showed that no other program has it.
+    drop(local);
     TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await
 }
 
@@ -73,9 +104,16 @@ pub(super) async fn serve(listener: TcpListener, site: Arc<Site>) {
         while connections.try_join_next().is_some() {}
         match listener.accept().await {
             Ok((stream, visitor)) => {
+                let Ok(here) = stream.local_addr() else {
+                    continue;
+                };
+                let ends = Ends {
+                    visitor: visitor.ip(),
+                    here: here.ip(),
+                };
                 let site = site.clone();
                 connections.spawn(async move {
-                    answer_connection(stream, visitor.ip(), &site).await;
+                    answer_connection(stream, ends, &site).await;
                     drop(permit);
                 });
             }
@@ -86,9 +124,9 @@ pub(super) async fn serve(listener: TcpListener, site: Arc<Site>) {
     }
 }
 
-async fn answer_connection(mut stream: TcpStream, visitor: IpAddr, site: &Site) {
+async fn answer_connection(mut stream: TcpStream, ends: Ends, site: &Site) {
     let response = match http::read_request(&mut stream).await {
-        Ok(request) => site.answer(&request, visitor).await,
+        Ok(request) => site.answer(&request, ends).await,
         Err(Rejection::Status(status)) => Response::refusal(status, "bad_request"),
         Err(Rejection::Gone) => return,
     };
@@ -117,8 +155,8 @@ async fn drain(stream: &mut TcpStream) {
 }
 
 impl Site {
-    pub(super) async fn answer(&self, request: &Request, visitor: IpAddr) -> Response {
-        if let Some(refusal) = self.refuse_visitor(request, visitor) {
+    pub(super) async fn answer(&self, request: &Request, ends: Ends) -> Response {
+        if let Some(refusal) = self.refuse_visitor(request, ends).await {
             return refusal;
         }
         match (request.method.as_str(), request.path.as_str()) {
@@ -131,24 +169,41 @@ impl Site {
     }
 
     /// The checks every request passes first, the page's own files included.
-    fn refuse_visitor(&self, request: &Request, visitor: IpAddr) -> Option<Response> {
-        let known_host = request
-            .sole_header("host")
-            .is_some_and(|host| self.allows_host(host));
+    async fn refuse_visitor(&self, request: &Request, ends: Ends) -> Option<Response> {
+        let host = request.sole_header("host").and_then(name_of);
+        let known_host = match host {
+            Some(name) => self.is_called(name, ends.here).await,
+            None => false,
+        };
         if !known_host {
             return Some(refuse(request, 421, "unknown_host", UNKNOWN_HOST));
         }
         let expected = self.config.tailscale_login.as_deref()?;
         // From anywhere else, the visitor wrote the header themselves.
-        let expected_visitor = visitor.is_loopback()
+        let expected_visitor = ends.visitor.is_loopback()
             && request
                 .sole_header(TAILSCALE_LOGIN)
                 .is_some_and(|login| login.eq_ignore_ascii_case(expected));
         (!expected_visitor).then(|| refuse(request, 403, "other_login", OTHER_LOGIN))
     }
 
-    fn allows_host(&self, authority: &str) -> bool {
-        name_of(authority).is_some_and(|name| answers_to(&self.config, name))
+    /// Whether `name` is an address of this page: one the person typed or, once
+    /// every network may ask, this computer's own.
+    ///
+    /// This stops a web page that points its own name at this computer from
+    /// asking for the page through the visitor's browser.
+    async fn is_called(&self, name: &str, here: IpAddr) -> bool {
+        if is_own(&self.config, name) {
+            return true;
+        }
+        if !self.config.every_network {
+            return false;
+        }
+        if let Ok(number) = name.parse::<Ipv4Addr>() {
+            return here == number;
+        }
+        let name = name.to_ascii_lowercase();
+        is_tailscale_name(&name) && self.tailnet.is_named(&name).await
     }
 
     fn file(&self, path: &str) -> Response {
@@ -247,7 +302,10 @@ impl Site {
             .sole_header("host")
             .is_some_and(|host| host.eq_ignore_ascii_case(authority));
         match scheme {
-            "https" if self.allows_host(authority) => Some(SECURE_COOKIE),
+            // Only a proxy of the person's own makes this page HTTPS.
+            "https" if name_of(authority).is_some_and(|name| is_own(&self.config, name)) => {
+                Some(SECURE_COOKIE)
+            }
             "http" if direct => Some(PLAIN_COOKIE),
             _ => None,
         }

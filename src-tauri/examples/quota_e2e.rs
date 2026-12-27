@@ -14,7 +14,7 @@
 //! never reads the environment either.
 //!
 //! The Tailscale program is always a stand-in here, so no journey reads the
-//! network of the person running it: the one `QUOTA_E2E_TAILSCALE` names, or
+//! Tailscale network of the person running it: the one `QUOTA_E2E_TAILSCALE` names, or
 //! none, as on a computer without Tailscale.
 
 use std::process::ExitCode;

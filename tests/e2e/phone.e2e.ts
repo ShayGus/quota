@@ -5,12 +5,19 @@
  * The screens' look is tested in `tests/ui`. Here a phone is a picture of the
  * settings window, read as its camera would, and the requests its browser then
  * sends to the address in that picture. Tailscale is a stand-in; see
- * `tailscale.ts`. Intent: the request behind this change. The page answers on
- * every network, the person picks its address, and the QR code holds that with
- * the port. A sign-in limit saved earlier stays in force until it is removed.
+ * `tailscale.ts`. The networks are those of the computer that runs this, and
+ * the page is open on them while a journey runs.
+ *
+ * Intent: the request behind this change. The person picks where the phone
+ * opens the page, the QR code holds that with the port, and the page answers on
+ * every network. From its review: not before that pick, not even on a page an
+ * earlier version left on. A sign-in limit saved earlier stays in force until
+ * it is removed.
  */
 import { execFileSync } from "node:child_process";
 import { request } from "node:http";
+import { connect } from "node:net";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
@@ -35,6 +42,8 @@ const SAMPLE_APP =
 
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)";
 const TOGGLE = '//button[@aria-label="Phone page"]';
+/** What a proxy on this computer, such as Tailscale Serve, is asked for. */
+const HOST_NAME = "quota.example.ts.net";
 const PAIR = '//button[normalize-space(.)="Pair a phone"]';
 const OTHER_ADDRESS = '//summary[normalize-space(.)="Use another address or port"]';
 const SAVE = '//button[normalize-space(.)="Save"]';
@@ -142,12 +151,41 @@ async function start(): Promise<RunningApp> {
   return app;
 }
 
+/** This computer's addresses on private networks, as Node finds them. */
+function privateAddresses(): string[] {
+  return Object.values(networkInterfaces())
+    .flatMap((addresses) => addresses ?? [])
+    .filter(({ family, internal }) => family === "IPv4" && !internal)
+    .map(({ address }) => address)
+    .filter((address) => /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address));
+}
+
+/** Which of this computer's private addresses take a connection at `port`. */
+async function openAt(port: number): Promise<string[]> {
+  const answers = await Promise.all(
+    privateAddresses().map(
+      (address) =>
+        new Promise<string | null>((resolve) => {
+          const socket = connect({ host: address, port });
+          socket.once("connect", () => {
+            socket.destroy();
+            resolve(address);
+          });
+          socket.once("error", () => {
+            resolve(null);
+          });
+        }),
+    ),
+  );
+  return answers.filter((address) => address !== null);
+}
+
 /** Picks an address by its name, then reads the picture and the code. */
 async function scan(
   app: RunningApp,
   place: string,
 ): Promise<{ address: string; code: string }> {
-  await click(app, `//label[.//strong[.="${place}"]]//input`);
+  await click(app, `//label[contains(., "${place}")]//input`);
   const shown = await waitFor("the pairing code", () =>
     app.session.find('[aria-label="Pairing code"]').catch(() => null),
   );
@@ -158,21 +196,30 @@ async function scan(
   return { address, code };
 }
 
-/** Limits the closed app's page to one sign-in, as version 0.1.13 could. */
-function limitedEarlier(login: string): void {
+/**
+ * Leaves the closed app's database as version 0.1.13 would, with a page set up
+ * there: before the last migration, and on at `HOST_NAME`. Returns its port.
+ */
+function setUpEarlier(login: string | null): number {
   const file = join(world.config, DEV_IDENTIFIER, "sample", "quota.sqlite");
   // Bun runs this suite, so its SQLite is there wherever the suite is.
   const script = `
     const { Database } = require("bun:sqlite");
     const saved = new Database(process.env.FILE, { readwrite: true });
-    const change = "UPDATE phone_page SET tailscale_login = ?";
-    console.log(saved.run(change, [process.env.LOGIN]).changes);`;
-  const changed = execFileSync("bun", ["-e", script], {
-    env: { ...process.env, FILE: file, LOGIN: login },
+    saved.run("ALTER TABLE phone_page DROP COLUMN every_network");
+    saved.run("DELETE FROM schema_migrations WHERE version = 9");
+    saved.run("UPDATE phone_page SET tailscale_login = ?, host_names_json = ?", [
+      process.env.LOGIN || null,
+      JSON.stringify([process.env.HOST_NAME]),
+    ]);
+    console.log(saved.query("SELECT port FROM phone_page WHERE enabled = 1").get().port);`;
+  const port = execFileSync("bun", ["-e", script], {
+    env: { ...process.env, FILE: file, LOGIN: login ?? "", HOST_NAME },
     encoding: "utf8",
   });
-  // `bun -e` can end well after an error, so the count is what tells.
-  expect(changed.trim()).toBe("1");
+  // `bun -e` can end well after an error, so the answer is what tells.
+  expect(port.trim()).toMatch(/^\d+$/);
+  return Number(port);
 }
 
 describe("setting up a phone", () => {
@@ -183,16 +230,29 @@ describe("setting up a phone", () => {
     );
     expect(await off.attribute("aria-checked")).toBe("false");
     await click(app, TOGGLE);
-    const { address, code } = await scan(app, "Local network");
+    await shows(app, "Where will your phone open the page?");
+    const panel = await app.session.find("fieldset.phone-places");
+    const listed = [...(await panel.text()).matchAll(/http:\/\/([\d.]+):(\d+)/g)];
+    const [first] = privateAddresses();
+    if (first === undefined) throw new Error("this journey needs a private network");
+    expect(listed.map((match) => match[1]).sort()).toEqual(privateAddresses().sort());
+    const port = Number(listed[0]?.[2]);
+    // On, and asked: still for this computer alone.
+    expect(await openAt(port)).toEqual([]);
+
+    const { address, code } = await scan(app, first);
     await world.screenshot(app.session, "phone-code");
-    // The address of a network, not of this computer alone, and its port.
-    expect(address).toMatch(/^http:\/\/(10|172|192)\.\d+\.\d+\.\d+:\d+\/$/);
+    expect(address).toBe(`http://${first}:${String(port)}/`);
+    // The pick is the phone's address, not a limit to one network.
+    expect(await openAt(port)).toEqual(privateAddresses());
 
     // The page's own files need no pairing; everything about accounts does.
     expect((await ask(address, "/")).status).toBe(200);
     expect((await ask(address, "/api/snapshot")).status).toBe(401);
     const elsewhere = { Host: "elsewhere.example" };
     expect((await ask(address, "/", elsewhere)).status).toBe(421);
+    const neighbour = { Host: `192.0.2.66:${String(port)}` };
+    expect((await ask(address, "/", neighbour)).status).toBe(421);
 
     const paired = await ask(address, "/api/pair", {}, typed(code));
     expect(paired.status).toBe(200);
@@ -241,7 +301,7 @@ describe("setting up a phone", () => {
     expect(byNumber.address).toMatch(
       new RegExp(`^http://${COMPUTER.number.replaceAll(".", "\\.")}:\\d+/$`),
     );
-    await click(app, '//label[.//strong[.="Tailscale name"]]//input');
+    await click(app, '//label[contains(., "Tailscale name")]//input');
     const byName = await waitFor("the name's QR code", async () => {
       const text = qrTextIn(Buffer.from(await app.session.screenshot(), "base64"));
       return text === byNumber.address ? null : text;
@@ -249,40 +309,90 @@ describe("setting up a phone", () => {
     await world.screenshot(app.session, "phone-tailscale");
     expect(byName).toBe(byNumber.address.replace(COMPUTER.number, COMPUTER.name));
 
+    // The stand-in's network is not there to connect to, so its name is asked
+    // for over loopback. Nothing here shows that either address is reachable.
     const body = typed(byNumber.code);
-    const paired = await ask(byName, "/api/pair", {}, body, "127.0.0.1");
+    const through = "127.0.0.1";
+    const paired = await ask(byName, "/api/pair", {}, body, through);
     expect(paired.status).toBe(200);
     const phone = { Cookie: paired.cookie ?? "" };
-    const page = await ask(byName, "/api/snapshot", phone, undefined, "127.0.0.1");
-    expect(page.status).toBe(200);
-    expect(new Set(tailscale.calls())).toEqual(new Set(["status --peers=false --json"]));
     await app.stop();
+
+    // After a restart the phone's visit is what looks the name up.
+    const again = await world.launch(SAMPLE_APP, tailscale.environment);
+    await findWindow(again.session, "overview");
+    const page = await ask(byName, "/api/snapshot", phone, undefined, through);
+    expect(page.status).toBe(200);
+    const other = { Host: "other-computer.example.ts.net" };
+    expect((await ask(byName, "/", other, undefined, through)).status).toBe(421);
+    expect(new Set(tailscale.calls())).toEqual(new Set(["status --peers=false --json"]));
+    await again.stop();
   });
 
-  it("keeps an earlier version's sign-in limit until it is removed", async () => {
+  it("keeps an earlier version's sign-in limit, and its way in, until it is removed", async () => {
     let app = await start();
     await click(app, TOGGLE);
-    const { address } = await scan(app, "Local network");
+    await shows(app, "Where will your phone open the page?");
     await app.stop();
-    limitedEarlier("you@example.com");
+    const port = setUpEarlier("you@example.com");
+    const page = `http://127.0.0.1:${String(port)}/`;
+    /** A request Tailscale Serve carries for a signed-in visitor. */
+    const served = (login: string): Record<string, string> => ({
+      Host: HOST_NAME,
+      Origin: `https://${HOST_NAME}`,
+      "Tailscale-User-Login": login,
+    });
 
     app = await start();
     await shows(app, "Limited to you@example.com");
-    // Nobody on the network can claim the sign-in, not even by its name.
-    const claimed = { "Tailscale-User-Login": "you@example.com" };
-    expect((await ask(address, "/api/snapshot", claimed)).status).toBe(403);
+    const other = served("someone@example.com");
+    expect((await ask(page, "/api/snapshot", other)).status).toBe(403);
     await click(app, PAIR);
-    await shows(app, "The limit keeps every phone out");
+    const { address, code } = await scan(app, "Your own address");
     await world.screenshot(app.session, "phone-limit");
+    expect(address).toBe(`https://${HOST_NAME}/`);
+    const you = served("you@example.com");
+    const paired = await ask(page, "/api/pair", you, typed(code));
+    expect(paired.status).toBe(200);
+    const phone = { ...you, Cookie: paired.cookie ?? "" };
+    expect((await ask(page, "/api/snapshot", phone)).status).toBe(200);
+    expect(await openAt(port)).toEqual([]);
 
     await click(app, '//button[normalize-space(.)="Remove limit"]');
     await click(app, '//dialog//button[normalize-space(.)="Remove"]');
     await waitFor("the limit to end", async () =>
-      (await ask(address, "/api/snapshot")).status === 401 ? true : null,
+      (await ask(page, "/api/snapshot", other)).status === 401 ? true : null,
     );
-    await click(app, PAIR);
-    const next = await scan(app, "Local network");
-    expect((await ask(next.address, "/api/pair", {}, typed(next.code))).status).toBe(200);
+    // That lets other accounts in, and no other network.
+    expect(await openAt(port)).toEqual([]);
+    await app.stop();
+  });
+
+  it("keeps a page from an earlier version on this computer until an address is picked", async () => {
+    let app = await start();
+    await click(app, TOGGLE);
+    await shows(app, "Where will your phone open the page?");
+    await app.stop();
+    const port = setUpEarlier(null);
+    const page = `http://127.0.0.1:${String(port)}/`;
+    const served = { Host: HOST_NAME };
+
+    app = await start();
+    expect((await ask(page, "/", served)).status).toBe(200);
+    expect(await openAt(port)).toEqual([]);
+    // A save of something else restarts the page, and opens nothing.
+    await click(app, OTHER_ADDRESS);
+    await click(app, SAVE);
+    await shows(app, "Where will your phone open the page?");
+    expect((await ask(page, "/", served)).status).toBe(200);
+    expect(await openAt(port)).toEqual([]);
+
+    const [first = ""] = privateAddresses();
+    const { address } = await scan(app, first);
+    expect(address).toBe(`http://${first}:${String(port)}/`);
+    expect(await openAt(port)).toEqual(privateAddresses());
+    // The way in it had still works.
+    expect((await ask(page, "/", served)).status).toBe(200);
     await app.stop();
   });
 

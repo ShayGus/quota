@@ -1,7 +1,5 @@
 //! What the phone page's settings may hold.
 
-use std::net::Ipv4Addr;
-
 use quota_contracts::{CommandError, PhonePageSettings};
 use quota_core::ports::PhonePageConfig;
 
@@ -25,6 +23,7 @@ pub(super) const fn unset() -> PhonePageConfig {
         port: DEFAULT_PORT,
         host_names: Vec::new(),
         tailscale_login: None,
+        every_network: false,
     }
 }
 
@@ -33,6 +32,7 @@ pub(super) fn shown(config: &PhonePageConfig) -> PhonePageSettings {
         enabled: config.enabled,
         port: config.port,
         host_names: config.host_names.clone(),
+        every_network: config.every_network,
     }
 }
 
@@ -77,6 +77,13 @@ pub(super) fn changed(
         port: requested.port,
         host_names,
         tailscale_login: old.tailscale_login.clone(),
+        // Only a proxy on this computer can meet a limit, so there is nothing
+        // to gain from more networks while one is set.
+        every_network: if old.tailscale_login.is_some() {
+            old.every_network
+        } else {
+            requested.every_network
+        },
     })
 }
 
@@ -122,20 +129,13 @@ pub(super) fn url(saved: &str) -> String {
     }
 }
 
-/// Whether the page answers a request for `name`.
-///
-/// This stops a web page that points its own name at this computer from asking
-/// for the page through the visitor's browser. Such a page needs a name it
-/// controls, so a bare number is safe, and so is a name only Tailscale can
-/// point anywhere.
-pub(super) fn answers_to(config: &PhonePageConfig, name: &str) -> bool {
-    name.parse::<Ipv4Addr>().is_ok()
-        || is_tailscale_name(&name.to_ascii_lowercase())
-        || config
-            .host_names
-            .iter()
-            .filter_map(|saved| name_of(saved.strip_prefix(PLAIN).unwrap_or(saved)))
-            .any(|own| own.eq_ignore_ascii_case(name))
+/// Whether `name` is one of the addresses the person typed.
+pub(super) fn is_own(config: &PhonePageConfig, name: &str) -> bool {
+    config
+        .host_names
+        .iter()
+        .filter_map(|saved| name_of(saved.strip_prefix(PLAIN).unwrap_or(saved)))
+        .any(|own| own.eq_ignore_ascii_case(name))
 }
 
 /// Whether `name`, in lowercase, is one Tailscale gives a computer.

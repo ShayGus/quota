@@ -17,7 +17,7 @@ const PLACES: Record<PhoneAddressKind, { readonly name: string; readonly for: st
   {
     local_network: {
       name: "Local network",
-      for: "For a phone on the same Wi-Fi. Not encrypted.",
+      for: "For a phone on the same network. Not encrypted.",
     },
     tailscale_name: {
       name: "Tailscale name",
@@ -30,19 +30,44 @@ const PLACES: Record<PhoneAddressKind, { readonly name: string; readonly for: st
     own: { name: "Your own address", for: "The one you entered below." },
   };
 
-/** The question the QR code answers: where the phone will open the page. */
+/** What to call an address: with its connection, when several are alike. */
+function nameOf(address: PhoneAddress, all: readonly PhoneAddress[]): string {
+  const { name } = PLACES[address.kind];
+  const alike = all.filter(({ kind }) => kind === address.kind).length > 1;
+  return alike && address.connection !== null ? `${name} (${address.connection})` : name;
+}
+
+/**
+ * The question the QR code answers: where the phone will open the page. It also
+ * says what the answer does to who can reach the page, which is not what a list
+ * of networks suggests.
+ */
 export function AddressChoice({
   addresses,
   picked,
+  open,
+  limited,
   onPick,
 }: {
   readonly addresses: readonly PhoneAddress[];
   readonly picked: PhoneAddress | null;
+  /** Whether the page already answers on every network. */
+  readonly open: boolean;
+  /** Whether a saved limit admits one Tailscale account alone. */
+  readonly limited: boolean;
   readonly onPick: (address: PhoneAddress) => void;
 }): JSX.Element {
   return (
     <fieldset className="phone-places">
       <legend>Where will your phone open the page?</legend>
+      {addresses.every(({ kind }) => kind === "own") ? null : (
+        <p>
+          {open
+            ? "The page answers on every network this computer is on."
+            : "Pick one of this computer's addresses and the page answers on every network this computer is on."}{" "}
+          Your pick only sets the address in the QR code.
+        </p>
+      )}
       {addresses.map((address) => (
         <label key={address.url}>
           <input
@@ -54,9 +79,13 @@ export function AddressChoice({
             }}
           />
           <span>
-            <strong>{PLACES[address.kind].name}</strong>
+            <strong>{nameOf(address, addresses)}</strong>
             <span className="phone-address">{address.url.replace(/\/$/, "")}</span>
-            <span>{PLACES[address.kind].for}</span>
+            <span>
+              {address.kind === "own" && limited
+                ? "Opens only through Tailscale Serve on this computer, for the account above."
+                : PLACES[address.kind].for}
+            </span>
           </span>
         </label>
       ))}

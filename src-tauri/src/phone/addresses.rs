@@ -6,17 +6,22 @@
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use quota_contracts::{PhoneAddress, PhoneAddressKind};
 use quota_core::ports::PhonePageConfig;
 use serde::Deserialize;
 use tokio::process::Command;
+use tokio::sync::Mutex;
 
 use super::settings;
 
 /// The person waits on this answer, and a healthy Tailscale gives it at once.
 const LIMIT: Duration = Duration::from_secs(5);
+
+/// How soon a request for another Tailscale name may ask Tailscale again. Any
+/// visitor can write such a request, and each asking starts a program.
+const ASK_AGAIN: Duration = Duration::from_secs(10);
 
 /// Where the Tailscale program is looked for, again at every call: it may be
 /// installed meanwhile.
@@ -29,10 +34,24 @@ pub(super) enum Tailscale {
     At(PathBuf),
 }
 
-/// Every address the page can be opened at, the simplest first.
-pub(super) async fn all(tailscale: &Tailscale, config: &PhonePageConfig) -> Vec<PhoneAddress> {
+/// One private network this computer is on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Network {
+    /// What this computer calls its connection, such as `Wi-Fi` or `eth0`.
+    connection: String,
+    pub(super) address: Ipv4Addr,
+}
+
+/// Every address the page can be opened at, the simplest first. Picking one of
+/// this computer's own is what lets the page answer on every network.
+pub(super) async fn all(
+    networks: &[Network],
+    tailnet: &Tailnet,
+    config: &PhonePageConfig,
+) -> Vec<PhoneAddress> {
     let own = config.host_names.iter().map(|typed| PhoneAddress {
         kind: PhoneAddressKind::Own,
+        connection: None,
         url: settings::url(typed),
     });
     // Tailscale Serve alone says who a visitor is, and it carries none of the
@@ -40,41 +59,142 @@ pub(super) async fn all(tailscale: &Tailscale, config: &PhonePageConfig) -> Vec<
     if config.tailscale_login.is_some() {
         return own.collect();
     }
-    let direct = |kind, host: String| PhoneAddress {
+    let direct = |kind, connection, host: String| PhoneAddress {
         kind,
+        connection,
         url: format!("http://{host}:{}/", config.port),
     };
-    let on_tailnet = tailscale.computer().await;
-    local_network()
-        .map(|ip| direct(PhoneAddressKind::LocalNetwork, ip.to_string()))
-        .into_iter()
+    let here = tailnet.computer().await;
+    networks
+        .iter()
+        .map(|network| {
+            direct(
+                PhoneAddressKind::LocalNetwork,
+                Some(network.connection.clone()),
+                network.address.to_string(),
+            )
+        })
         .chain(
-            on_tailnet
-                .name
-                .map(|name| direct(PhoneAddressKind::TailscaleName, name)),
+            here.name
+                .map(|name| direct(PhoneAddressKind::TailscaleName, None, name)),
         )
         .chain(
-            on_tailnet
-                .address
-                .map(|ip| direct(PhoneAddressKind::TailscaleAddress, ip.to_string())),
+            here.address
+                .map(|ip| direct(PhoneAddressKind::TailscaleAddress, None, ip.to_string())),
         )
         .chain(own)
         .collect()
 }
 
+/// The private networks this computer is on now.
+pub(super) fn networks() -> Vec<Network> {
+    match if_addrs::get_if_addrs() {
+        Ok(found) => private(
+            found
+                .into_iter()
+                .filter(if_addrs::Interface::is_oper_up)
+                .filter_map(|interface| match interface.ip() {
+                    IpAddr::V4(address) => Some(Network {
+                        connection: interface.name,
+                        address,
+                    }),
+                    IpAddr::V6(_) => None,
+                }),
+            outbound(),
+        ),
+        Err(error) => {
+            tracing::warn!(kind = ?error.kind(), "this computer's networks could not be listed");
+            Vec::new()
+        }
+    }
+}
+
+/// Keeps the private networks, the one that carries this computer's traffic
+/// first. A VPN can be that one, so the others are kept too: only the person
+/// knows which their phone is on.
+fn private(found: impl Iterator<Item = Network>, outbound: Option<Ipv4Addr>) -> Vec<Network> {
+    // A public address would put the page's front door on the internet, and
+    // Tailscale's, which is not a private one, is listed as Tailscale's.
+    let mut kept: Vec<_> = found
+        .filter(|network| network.address.is_private())
+        .collect();
+    kept.sort_by_key(|network| Some(network.address) != outbound);
+    kept
+}
+
 /// This computer's address on the network its traffic leaves through.
 ///
 /// Connecting a UDP socket sends nothing. It only makes the system choose the
-/// route, which passes over the virtual networks a computer also has.
-pub(super) fn local_network() -> Option<Ipv4Addr> {
+/// route.
+fn outbound() -> Option<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     // Reserved for documentation, so it is nobody's.
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
     match socket.local_addr().ok()?.ip() {
-        // A public address would put the page's front door on the internet, and
-        // Tailscale's own, when it carries everything, is listed as such.
-        IpAddr::V4(ip) if ip.is_private() => Some(ip),
-        _ => None,
+        IpAddr::V4(ip) => Some(ip),
+        IpAddr::V6(_) => None,
+    }
+}
+
+/// What Tailscale last said this computer is called.
+#[derive(Debug)]
+pub(super) struct Tailnet {
+    tailscale: Tailscale,
+    /// Held while Tailscale is asked, so that many visitors ask it once.
+    name: Mutex<Option<Named>>,
+}
+
+#[derive(Debug)]
+struct Named {
+    name: Option<String>,
+    asked: Instant,
+}
+
+impl Tailnet {
+    pub(super) fn new(tailscale: Tailscale) -> Self {
+        Self {
+            tailscale,
+            name: Mutex::new(None),
+        }
+    }
+
+    /// A computer Tailscale has just called `name`.
+    #[cfg(test)]
+    pub(super) fn named(name: &str) -> Self {
+        Self {
+            tailscale: Tailscale::At(PathBuf::new()),
+            name: Mutex::new(Some(Named {
+                name: Some(name.to_owned()),
+                asked: Instant::now(),
+            })),
+        }
+    }
+
+    async fn computer(&self) -> OnTailnet {
+        let mut last = self.name.lock().await;
+        self.ask(&mut last).await
+    }
+
+    /// Whether `name`, in lowercase, is this computer's. After a restart nobody
+    /// has asked Tailscale yet, so a paired phone's visit does.
+    pub(super) async fn is_named(&self, name: &str) -> bool {
+        let mut last = self.name.lock().await;
+        let settled = last.as_ref().is_some_and(|last| {
+            last.name.as_deref() == Some(name) || last.asked.elapsed() < ASK_AGAIN
+        });
+        if !settled {
+            self.ask(&mut last).await;
+        }
+        last.as_ref().and_then(|last| last.name.as_deref()) == Some(name)
+    }
+
+    async fn ask(&self, last: &mut Option<Named>) -> OnTailnet {
+        let here = self.tailscale.computer().await;
+        *last = Some(Named {
+            name: here.name.clone(),
+            asked: Instant::now(),
+        });
+        here
     }
 }
 

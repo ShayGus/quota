@@ -47,8 +47,8 @@ export function LoginLimit({
           }}
         >
           <p>
-            Anyone on the same networks could then open the page that asks for a code.
-            They still need a code from you.
+            Any Tailscale account that reaches the page could then open it. A phone still
+            needs a code from you.
           </p>
         </Dialog>
       ) : null}
@@ -91,6 +91,7 @@ export function OtherAddress({
             onSave({
               enabled: true,
               port: typed,
+              every_network: settings.every_network,
               host_names: address.split(/[\s,]+/).filter((name) => name !== ""),
             });
           }

@@ -467,9 +467,13 @@ export function verifiedConnection(): ConnectionScript {
 
 /** A computer on a home network and on Tailscale. */
 export const PHONE_ADDRESSES = [
-  { kind: "local_network", url: "http://192.168.1.20:47823/" },
-  { kind: "tailscale_name", url: "http://my-computer.example.ts.net:47823/" },
-  { kind: "tailscale_address", url: "http://100.101.102.103:47823/" },
+  { kind: "local_network", connection: "Wi-Fi", url: "http://192.168.1.20:47823/" },
+  {
+    kind: "tailscale_name",
+    connection: null,
+    url: "http://my-computer.example.ts.net:47823/",
+  },
+  { kind: "tailscale_address", connection: null, url: "http://100.101.102.103:47823/" },
 ] as const satisfies readonly PhoneAddress[];
 
 /** Builds a complete host configuration for one window. */
@@ -485,7 +489,7 @@ export function scenario(
     readonly refuse?: FakeConfig["refuse"];
     readonly phonePage?: FakeConfig["phonePage"];
     readonly phoneAddresses?: FakeConfig["phoneAddresses"];
-    readonly holdPhoneLook?: boolean;
+    readonly hold?: FakeConfig["hold"];
     readonly tokenReadings?: FakeConfig["tokenReadings"];
     readonly tokenSettings?: FakeConfig["tokenSettings"];
   } = {},
@@ -503,7 +507,7 @@ export function scenario(
     refuse: options.refuse ?? {},
     ...(options.phonePage === undefined ? {} : { phonePage: options.phonePage }),
     phoneAddresses: options.phoneAddresses ?? [PHONE_ADDRESSES],
-    holdPhoneLook: options.holdPhoneLook ?? false,
+    hold: options.hold ?? [],
     ...(options.tokenReadings === undefined
       ? {}
       : { tokenReadings: options.tokenReadings }),

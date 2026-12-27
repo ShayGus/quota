@@ -405,15 +405,18 @@ page, and changes nothing. It is off until you turn it on.
 
 1. In Quota, open **Settings → Phone** and turn on **Phone page**.
 2. Pick where your phone will open it:
-   - **Local network**, for a phone on the same Wi-Fi.
+   - **Local network**, for a phone on the same network. On several networks at once, each
+     is listed with its connection's name, such as **Wi-Fi**.
    - **Tailscale name** or **Tailscale address**, for a phone anywhere, when both devices
      are on your [Tailscale](https://tailscale.com) network.
 3. Scan the QR code with your phone's camera and type the code shown beside it. The code
    works once, for ten minutes, and stops working after five wrong tries.
 
 The QR code holds the address you picked, with its port, such as
-`http://192.168.1.20:47823`. While the page is on, it answers at all of them. To use a
-second address on the same phone, pair it there too.
+`http://192.168.1.20:47823`. It does not limit who can reach the page: once you have
+picked one of your computer's addresses, the page answers at all of them, on every network
+the computer is on. Before that, only the computer itself can open it. To use a second
+address on the same phone, pair it there too.
 
 Add the page to your phone's home screen to open it like an app. Some phones keep that
 copy apart from the browser, so it may ask for a code of its own.
@@ -427,12 +430,18 @@ copy apart from the browser, so it may ask for a code of its own.
 
 **An address of your own**, such as a proxy on your VPN, goes under **Use another address
 or port**. The proxy passes requests to the port shown there and keeps the `Host` name
-your phone asked for.
+your phone asked for. A proxy on another computer can reach the page once you have picked
+one of your computer's own addresses.
+
+**A page you set up in version 0.1.13** keeps working at its address, and still answers
+only a proxy on your computer, such as Tailscale Serve. To open it without one, choose
+**Pair a phone** and pick another address.
 
 **A limit from an earlier version.** Quota 0.1.13 could limit the page to one Tailscale
 sign-in. A saved limit stays in force and is shown under **Phone page**, where **Remove
-limit** ends it. Only an address Tailscale Serve carries can meet it, so remove it to use
-the addresses above.
+limit** ends it. Only Tailscale Serve on your computer can tell Quota who is asking, so a
+limited page offers just the address you entered for it. Remove the limit to use the
+addresses above.
 
 **What the phone is sent**: each account's provider, nickname, remaining allowance, reset
 times, balance and status, and the tokens used without the models. It is not sent emails,
@@ -629,10 +638,10 @@ Alerts are not repeated within the same quota window.
 
 ### Phone
 
-- **Phone page** serves a read-only page to the phones you pair, on every network your
-  computer is on. Off by default.
+- **Phone page** serves a read-only page to the phones you pair. Off by default.
 - **Pair a phone** asks which address your phone will open, then shows it as a QR code
-  beside a one-time code. **Remove** ends one phone's access.
+  beside a one-time code. Picking one of your computer's addresses lets the page answer on
+  every network your computer is on. **Remove** ends one phone's access.
 - **Use another address or port** holds an address Quota cannot find itself, for a VPN or
   proxy of your own, and the port the page uses. Separate several addresses with commas.
 - **Remove limit** appears only when an earlier version saved a Tailscale sign-in limit.

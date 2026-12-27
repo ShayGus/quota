@@ -92,6 +92,11 @@ features for its listener. The same day it turned on Tokio's `process` feature, 
 Tailscale's program for this computer's name. No new package entered the graph: both were
 already resolved.
 
+`if-addrs` 0.16.0 was added on 27 December 2026 to list the computer's own network
+addresses with their connections' names, which the standard library cannot do and which
+needs unsafe code on every system. It brings no other new package: `libc` and
+`windows-sys` 0.61 were already resolved. It is MIT or BSD-3-Clause.
+
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the
 crate version.

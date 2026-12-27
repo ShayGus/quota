@@ -18,7 +18,7 @@ use quota_domain::preferences::{AccountSort, IndicatorStyle};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use super::addresses::Tailscale;
+use super::addresses::{Tailnet, Tailscale};
 use super::{PhonePageService, PhonePageSource, server};
 
 /// An address of the person's own, served over HTTPS by a proxy.
@@ -86,7 +86,7 @@ impl Fixture {
         );
         let clock = TestClock::new(start());
         let service = PhonePageService {
-            tailscale: Tailscale::At(directory.join("no-tailscale")),
+            tailnet: Arc::new(Tailnet::new(Tailscale::At(directory.join("no-tailscale")))),
             ..PhonePageService::new(
                 Arc::new(repository),
                 Arc::new(EmptyOverview),
@@ -103,13 +103,14 @@ impl Fixture {
 
     pub(super) async fn serving(tailscale_login: Option<&str>) -> Self {
         let mut fixture = Self::stopped().await;
-        let listener = server::listen(0).await.unwrap();
+        let listener = server::listen(0, true).await.unwrap();
         fixture.port = listener.local_addr().unwrap().port();
         let config = PhonePageConfig {
             enabled: true,
             port: fixture.port,
             host_names: vec![HOST.to_owned()],
             tailscale_login: tailscale_login.map(str::to_owned),
+            every_network: true,
         };
         let mut running = fixture.service.running.lock().await;
         running.server = Some(fixture.service.start(listener, config.clone()));
@@ -452,19 +453,8 @@ async fn another_site_cannot_send_a_code_and_nothing_else_is_accepted() {
     let code = fixture.code().await;
     let host = format!("Host: {HOST}");
     let own = format!("Origin: https://{HOST}");
-    let plain = "Host: 192.168.1.20:47823";
     let body = format!(r#"{{"code":"{code}"}}"#);
     for headers in [
-        vec![
-            plain,
-            "Origin: http://192.168.1.66:47823",
-            "Content-Type: application/json",
-        ],
-        vec![
-            plain,
-            "Origin: http://192.168.1.20",
-            "Content-Type: application/json",
-        ],
         vec![
             host.as_str(),
             "Origin: https://attacker.example",

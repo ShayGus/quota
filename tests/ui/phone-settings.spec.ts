@@ -3,9 +3,10 @@
  * phone will open, and that address is shown as a QR code with a one-time code
  * beside it.
  *
- * Intent: the request behind this change. The page answers on every network,
- * and Quota asks where the phone will open it: the local network address, the
- * Tailscale name or the Tailscale address, each with its port. The host's side
+ * Intent: the request behind this change. Quota asks where the phone will open
+ * the page: the local network address, the Tailscale name or the Tailscale
+ * address, each with its port. From its review: it asks before the page answers
+ * on every network, and a refused save leaves the controls usable. The host's side
  * is tested in `src-tauri/src/phone` and `tests/e2e/phone.e2e.ts`.
  */
 import type { PhonePageStatus } from "../../src/generated/bindings";
@@ -20,7 +21,7 @@ const QUESTION = "Where will your phone open the page?";
 /** A page left on, by this version or an earlier one. */
 function pageOn(over: Partial<PhonePageStatus> = {}): PhonePageStatus {
   return {
-    settings: { enabled: true, port: 47_823, host_names: [] },
+    settings: { enabled: true, port: 47_823, host_names: [], every_network: true },
     tailscale_login: null,
     state: { kind: "serving" },
     pairing_expires_at: null,
@@ -51,6 +52,14 @@ test.describe("the phone settings", () => {
     // Nothing to scan, and no code spent, before the person has picked.
     expect(qrTextIn(await page.screenshot())).toBeNull();
     expect(await host.callsTo("start_phone_pairing")).toHaveLength(0);
+    // The answer comes before any other computer can reach the page.
+    const saved = async (): Promise<unknown[]> =>
+      (await host.callsTo("save_phone_page")).map(({ args }) => args);
+    const asked = { enabled: true, port: 47_823, host_names: [] };
+    expect(await saved()).toEqual([{ settings: { ...asked, every_network: false } }]);
+    await expect(
+      page.getByText("the page answers on every network this computer is on"),
+    ).toBeVisible();
     await host.screenshot("settings-phone-where");
 
     const code = page.getByLabel("Pairing code");
@@ -67,6 +76,11 @@ test.describe("the phone settings", () => {
       // The picture holds the address and nothing else: not the code.
       expect(qrTextIn(await page.screenshot())).toBe(address.url);
     }
+    // Opened once, at the first pick.
+    expect(await saved()).toEqual([
+      { settings: { ...asked, every_network: false } },
+      { settings: { ...asked, every_network: true } },
+    ]);
     // Another address keeps the code already on screen.
     expect(await host.callsTo("start_phone_pairing")).toHaveLength(1);
     await expect(page.getByText("Works once, for 10 more minutes.")).toBeVisible();
@@ -114,7 +128,10 @@ test.describe("the phone settings", () => {
   test("turning the page off while it looks for addresses ends that look", async ({
     open,
   }) => {
-    const host = await open(scenario("settings", { holdPhoneLook: true }), PHONE_PANEL);
+    const host = await open(
+      scenario("settings", { hold: ["phone_addresses"] }),
+      PHONE_PANEL,
+    );
     const { page } = host;
     const toggle = page.getByRole("switch", { name: "Phone page" });
     await toggle.click();
@@ -127,7 +144,7 @@ test.describe("the phone settings", () => {
     // Turned on again, the panel waits for its own look, not the older one.
     await toggle.click();
     await expect.poll(async () => (await host.callsTo("phone_addresses")).length).toBe(2);
-    await host.finishPhoneLook();
+    await host.release("phone_addresses");
     // Two frames, so that an answer wrongly taken has been drawn.
     await page.evaluate(
       () =>
@@ -136,7 +153,7 @@ test.describe("the phone settings", () => {
         }),
     );
     await expect(looking).toBeVisible();
-    await host.finishPhoneLook();
+    await host.release("phone_addresses");
     await expect(page.getByRole("group", { name: QUESTION })).toBeVisible();
   });
 
@@ -174,7 +191,7 @@ test.describe("the phone settings", () => {
     await expect(page.getByText("Limited to you@example.com")).toBeVisible();
     // No phone could meet the limit at the computer's own addresses.
     await page.getByRole("button", { name: "Pair a phone" }).click();
-    await expect(page.getByText("The limit keeps every phone out")).toBeVisible();
+    await expect(page.getByText("The limit needs your own address")).toBeVisible();
     await host.screenshot("settings-phone-limit");
 
     await page.getByRole("button", { name: "Privacy" }).click();
@@ -192,6 +209,127 @@ test.describe("the phone settings", () => {
     await page.getByRole("button", { name: "Pair a phone" }).click();
     await expect(page.getByRole("radio")).toHaveCount(3);
   });
+
+  test("a limited page offers its own address as the way through Tailscale Serve", async ({
+    open,
+  }) => {
+    const settings = {
+      enabled: true,
+      port: 47_823,
+      host_names: ["my-computer.example.ts.net"],
+      every_network: false,
+    };
+    const limited = pageOn({ settings, tailscale_login: "you@example.com" });
+    const host = await open(scenario("settings", { phonePage: limited }), PHONE_PANEL);
+    const { page } = host;
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await expect(page.getByRole("radio")).toHaveCount(1);
+    await expect(
+      page.getByText("Opens only through Tailscale Serve on this computer"),
+    ).toBeVisible();
+    await page.getByRole("radio", { name: "Your own address" }).click();
+    await expect(page.getByLabel("Pairing code")).toHaveText("4071 8256");
+    // The proxy is on this computer, so no other network needs to be let in.
+    expect(await host.callsTo("save_phone_page")).toHaveLength(0);
+    await host.screenshot("settings-phone-limit-own-address");
+  });
+
+  test("a page an earlier version left on asks before it answers on every network", async ({
+    open,
+  }) => {
+    const settings = {
+      enabled: true,
+      port: 48_000,
+      host_names: ["my-computer.example.ts.net"],
+      every_network: false,
+    };
+    const host = await open(
+      scenario("settings", { phonePage: pageOn({ settings }) }),
+      PHONE_PANEL,
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await page.getByRole("radio", { name: "Your own address" }).click();
+    await expect(page.getByLabel("Pairing code")).toBeVisible();
+    expect(await host.callsTo("save_phone_page")).toHaveLength(0);
+    await host.screenshot("settings-phone-upgraded");
+
+    await page.getByRole("radio", { name: "Local network" }).click();
+    await expect.poll(async () => (await host.callsTo("save_phone_page")).length).toBe(1);
+    expect((await host.callsTo("save_phone_page"))[0]?.args).toEqual({
+      settings: { ...settings, every_network: true },
+    });
+    // Opening the page withdrew the first code, so it asks for one that works.
+    await expect
+      .poll(async () => (await host.callsTo("start_phone_pairing")).length)
+      .toBe(2);
+    await expect(page.getByLabel("Pairing code")).toBeVisible();
+  });
+
+  test("networks of one kind are told apart by their connection", async ({ open }) => {
+    const vpn = {
+      kind: "local_network",
+      connection: "Office VPN",
+      url: "http://10.8.0.2:47823/",
+    } as const;
+    const host = await open(
+      scenario("settings", { phonePage: pageOn(), phoneAddresses: [[vpn, LOCAL]] }),
+      PHONE_PANEL,
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await page.getByRole("radio", { name: "Local network (Wi-Fi)" }).click();
+    await expect(
+      page.getByRole("img", { name: `QR code for ${LOCAL.url}` }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("radio", { name: "Local network (Office VPN)" }),
+    ).toBeVisible();
+    await host.screenshot("settings-phone-networks");
+  });
+
+  for (const [waiting, picks] of [
+    ["phone_addresses", false],
+    ["start_phone_pairing", true],
+  ] as const) {
+    test(`a refused save while ${waiting} is answered leaves a way on`, async ({
+      open,
+    }) => {
+      const reason = "Use an address such as https://quota.example.com.";
+      const refused = { field: "host_names", reason };
+      const host = await open(
+        scenario("settings", {
+          phonePage: pageOn(),
+          hold: [waiting],
+          refuse: { save_phone_page: { kind: "validation_failed", context: refused } },
+        }),
+        PHONE_PANEL,
+      );
+      const { page } = host;
+      await page.getByRole("button", { name: "Pair a phone" }).click();
+      const local = page.getByRole("radio", { name: "Local network" });
+      if (picks) {
+        await local.click();
+      }
+      await expect.poll(async () => (await host.callsTo(waiting)).length).toBe(1);
+      await page.getByText("Use another address or port").click();
+      await page.getByLabel("Address your phone opens").fill("not an address!");
+      await page.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByRole("alert")).toHaveText(reason);
+
+      // The same control starts it again, and its answer is taken.
+      if (picks) {
+        await expect(local).not.toBeChecked();
+        await local.click();
+      } else {
+        await page.getByRole("button", { name: "Pair a phone" }).click();
+      }
+      await expect.poll(async () => (await host.callsTo(waiting)).length).toBe(2);
+      await host.release(waiting);
+      await host.release(waiting);
+      await expect(picks ? page.getByLabel("Pairing code") : local).toBeVisible();
+    });
+  }
 
   test("a typed address joins the list with its port, and a bad port is said", async ({
     open,

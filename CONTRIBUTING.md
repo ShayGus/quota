@@ -419,15 +419,19 @@ version and asserting it receives no request.
 [`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings,
 picks an address, reads the QR code out of a picture of the window, and asks that address
 as a phone would: pairing, hidden names, a restart and a removed phone. It also covers a
-sign-in limit saved earlier and a typed address, and needs a computer on a private
-network. Tailscale is always a stand-in there
+page that version 0.1.13 set up, with and without a sign-in limit, and a typed address.
+Tailscale is always a stand-in there
 ([`tailscale_stand_in.rs`](src-tauri/examples/tailscale_stand_in.rs), which
-`bun run build:e2e` builds too), so no journey reads your own network.
-[`tests/e2e/tokens.e2e.ts`](tests/e2e/tokens.e2e.ts) turns log reading on, lists a folder
-with a stand-in log, and finds its tokens on the overview and none of its text on disk. On
-Windows, the settings journey ends its WebDriver session before restarting. Windows runs
-the journeys that WebDriver can drive. It marks the tray-menu quit journey as skipped
-because the native Windows tray menu is outside the WebDriver interface.
+`bun run build:e2e` builds too). The networks are your own: these journeys, and the host's
+phone tests, list your computer's private addresses and open a port on all of them while
+they run. They hold made-up accounts only. On Linux, `unshare -rn` gives a command an
+empty network of its own, where you can add made-up ones; the journeys need at least one
+private address. [`tests/e2e/tokens.e2e.ts`](tests/e2e/tokens.e2e.ts) turns log reading
+on, lists a folder with a stand-in log, and finds its tokens on the overview and none of
+its text on disk. On Windows, the settings journey ends its WebDriver session before
+restarting. Windows runs the journeys that WebDriver can drive. It marks the tray-menu
+quit journey as skipped because the native Windows tray menu is outside the WebDriver
+interface.
 
 The Windows job also runs the host's library tests and
 [`browser_launch.rs`](src-tauri/tests/browser_launch.rs) before the real-app journeys. The

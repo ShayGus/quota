@@ -39,8 +39,8 @@ export interface Host {
   finishUpdate: () => Promise<void>;
   /** A phone uses the pairing code on screen. */
   redeemPhoneCode: () => Promise<void>;
-  /** Lets the oldest held look for addresses end. */
-  finishPhoneLook: () => Promise<void>;
+  /** Lets the oldest held call of a command end. */
+  release: (command: string) => Promise<void>;
   /** The faked host's current snapshot and preferences. */
   hostState: () => Promise<{
     snapshot: FakeConfig["snapshot"];
@@ -149,8 +149,8 @@ export const test = base.extend<Fixtures>({
         finishUpdate: () => target.evaluate(() => window.__quotaFake?.finishUpdate()),
         redeemPhoneCode: () =>
           target.evaluate(() => window.__quotaFake?.redeemPhoneCode()),
-        finishPhoneLook: () =>
-          target.evaluate(() => window.__quotaFake?.finishPhoneLook()),
+        release: (command) =>
+          target.evaluate((name) => window.__quotaFake?.release(name), command),
         hostState: () =>
           target.evaluate(() => {
             const state = window.__quotaFake?.state();

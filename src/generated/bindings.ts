@@ -1227,13 +1227,18 @@ export type PhoneAccount = {
 export type PhoneAddress = {
 	/**  Which network it belongs to. */
 	kind: PhoneAddressKind,
+	/**
+	 *  What this computer calls its connection to that network, such as
+	 *  `Wi-Fi`, when it has a name for it.
+	 */
+	connection: string | null,
 	/**  The whole address, with its port. */
 	url: string,
 };
 
 /**  Where an address of the page comes from. */
 export type PhoneAddressKind = 
-/**  This computer's address on the network it reaches the internet through. */
+/**  This computer's address on a private network. */
 "local_network" | 
 /**  The name Tailscale gives this computer. */
 "tailscale_name" | 
@@ -1303,8 +1308,14 @@ export type PhonePage = {
 export type PhonePageSettings = {
 	/**  Whether the page is served. Off by default. */
 	enabled: boolean,
-	/**  The port it is served on, on every network this computer is on. */
+	/**  The port it is served on. */
 	port: number,
+	/**
+	 *  Whether it answers on every network this computer is on. A page an
+	 *  earlier version set up answers on this computer alone until the person
+	 *  allows more.
+	 */
+	every_network: boolean,
 	/**
 	 *  Addresses of the person's own, such as a proxy's. The computer's own
 	 *  addresses need no setting.

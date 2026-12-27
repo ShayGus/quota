@@ -174,13 +174,17 @@ provider's minimum interval or backoff, or the computer was offline or asleep.
 
 **The phone cannot open the page.** Check, in this order:
 
-1. The phone is where the address you picked works: on the same Wi-Fi for **Local
+1. The phone is where the address you picked works: on the same network for **Local
    network**, or with Tailscale on for the two Tailscale addresses. A guest Wi-Fi often
    keeps devices apart.
 2. The computer's firewall lets Quota in. Windows may ask the first time; allow **private
    networks**. On Linux, allow the port shown in the address.
 3. The computer's local address has not changed since you scanned it. Choose **Pair a
    phone** and scan again, or use the Tailscale name, which stays the same.
+
+**Several local networks are listed.** Your computer is on more than one, a VPN or a
+virtual machine's among them. Pick the one with the name of the connection your phone
+shares, such as **Wi-Fi**.
 
 **A Tailscale address is not offered.** Quota did not find Tailscale, or it is not
 connected on this computer. Connect it and choose **Pair a phone** again. The name also
@@ -189,13 +193,15 @@ needs MagicDNS, which is on unless your network turned it off.
 **"This computer is not on a network."** Quota found no address a phone could open.
 Connect to Wi-Fi, a cable or Tailscale, then choose **Try again**.
 
-**"Quota does not answer at this address."** You opened the page by a name Quota does not
-know. Choose **Pair a phone** and scan the QR code, or enter the name under **Settings →
-Phone → Use another address or port**.
+**"Quota does not answer at this address."** You opened the page by a name or number that
+is not this computer's own, or that it no longer has. Choose **Pair a phone** and scan the
+QR code, or enter the name under **Settings → Phone → Use another address or port**.
 
-**"Quota shows this page to another Tailscale sign-in", or "The limit keeps every phone
-out."** An earlier version saved a limit to one Tailscale sign-in. Quota can check it only
-at an address Tailscale Serve carries. **Remove limit** in **Settings → Phone** ends it.
+**"Quota shows this page to another Tailscale sign-in", or "The limit needs your own
+address."** An earlier version saved a limit to one Tailscale sign-in. Quota can check it
+only when Tailscale Serve on this computer carries the page. If you still use Serve, enter
+its address under **Settings → Phone → Use another address or port**. Otherwise **Remove
+limit** ends it.
 
 **The code does not work.** A code works once, for ten minutes, and stops after five wrong
 tries. Saving a change in **Settings → Phone** ends it too. Choose **Pair a phone** for a
@@ -205,7 +211,9 @@ new one.
 a private window or a browser that clears cookies forgets it.
 
 **"Your computer is not answering."** The computer is off or asleep, Quota is not running,
-or the phone is on another network. The page is the last one the phone received.
+or the phone is on another network. At an `https://` address of your own, the page shown
+is the last one the phone received. At every other address the phone keeps none, and its
+browser says it cannot open the page.
 
 **"Another program is using port 47823."** The number is the port the page had. Choose
 another under **Settings → Phone → Use another address or port**, then scan the new QR

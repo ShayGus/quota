@@ -119,23 +119,28 @@ release side is described in [Releasing](RELEASING.md).
 [`src-tauri/src/phone/`](../src-tauri/src/phone/) serves a read-only copy of the overview
 to a phone's browser. It is off by default, and nothing listens while it is off.
 
-The listener binds `0.0.0.0`: the page answers on every IPv4 network the computer is on,
-over plain HTTP, at the port in Settings. The person picks which of the computer's
-addresses their phone opens, and Settings shows that one, with its port, as a QR code. The
-choice is made at each pairing and not saved, because the page answers at all of them.
+Settings asks which of the computer's addresses the phone will open, and shows that one,
+with its port, as a QR code. Until one of the computer's own is picked, the listener binds
+`127.0.0.1`. The first such pick saves `every_network`, and the listener then binds
+`0.0.0.0`: the page answers on every IPv4 network the computer is on, over plain HTTP. The
+address itself is not saved, because the page answers at all of them. A page that version
+0.1.13 set up was for a proxy on the same computer, so the migration leaves
+`every_network` off, and neither a restart nor another save turns it on.
 
-- `addresses` lists them: the address of the network the computer's traffic leaves
-  through, when it is a private one; the name and the number Tailscale gives the computer;
-  and any address the person typed. For Tailscale it runs the installed program, never
-  through a shell, with one fixed call: its status without the other computers. It changes
-  nothing in Tailscale and does not use Serve or Funnel.
+- `addresses` lists them: the computer's address on each private network it is on, with
+  the connection's name; the name and the number Tailscale gives the computer; and any
+  address the person typed. For Tailscale it runs the installed program, never through a
+  shell, with one fixed call: its status without the other computers. It changes nothing
+  in Tailscale and does not use Serve or Funnel.
 - `server` decides who may ask. Anyone on those networks can reach the port and write any
-  header, so a header can refuse a request and never admits one. A `Host` must be a bare
-  IPv4 address, a `.ts.net` name or a typed address, which stops a web page that points
-  its own name at this computer. When an earlier version saved a Tailscale sign-in limit,
-  `Tailscale-User-Login` must match it on a connection from this computer itself, where
-  Tailscale Serve runs; no setting makes a new limit. None of this is enough: readings
-  need the cookie of a paired phone.
+  header, so a header can refuse a request and never admits one. A `Host` must be a typed
+  address, the very IPv4 address the visitor connected to, or this computer's Tailscale
+  name, and only a typed one before `every_network` is on. That stops a web page that
+  points its own name at this computer. The Tailscale name is asked for again when a
+  visitor uses one not seen yet, at most every ten seconds. When an earlier version saved
+  a Tailscale sign-in limit, `Tailscale-User-Login` must match it on a connection from
+  this computer itself, where Tailscale Serve runs; no setting makes a new limit. None of
+  this is enough: readings need the cookie of a paired phone.
 - `pairing` holds the one code that may be waiting: eight digits, one use, ten minutes,
   five wrong attempts. It lives in memory, as a hash. Redeeming it sets a random key in a
   cookie that is `HttpOnly` and `SameSite=Strict`, and at an `https://` address also

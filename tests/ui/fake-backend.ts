@@ -85,8 +85,8 @@ export interface FakeConfig {
    * added to them.
    */
   readonly phoneAddresses?: readonly (readonly PhoneAddress[])[];
-  /** Leaves each look for addresses waiting until `finishPhoneLook`. */
-  readonly holdPhoneLook?: boolean;
+  /** Commands whose answers wait until `release`, by wire name. */
+  readonly hold?: readonly string[];
   /** Every token count kept; none unless a test says otherwise. */
   readonly tokenReadings?: readonly TokenReading[];
   /** The token settings; no log is read unless a test says otherwise. */
@@ -114,8 +114,8 @@ export interface FakeHandle {
   state: () => { snapshot: AppSnapshot; preferences: Preferences };
   /** A phone uses the code on screen, as the host's page would record it. */
   redeemPhoneCode: () => void;
-  /** Lets the oldest held look for addresses end. */
-  finishPhoneLook: () => void;
+  /** Lets the oldest held call of a command end. */
+  release: (command: string) => void;
   /** Lets a started install end, the way the script says it ends. */
   finishUpdate: () => void;
 }
@@ -203,6 +203,7 @@ export function installFakeBackend(config: FakeConfig): void {
         enabled: false,
         port: 47_823,
         host_names: [],
+        every_network: false,
       },
       tailscale_login: null,
       state: { kind: "off" },
@@ -211,8 +212,8 @@ export function installFakeBackend(config: FakeConfig): void {
     },
   );
   const phoneAddresses = [...(config.phoneAddresses ?? [])];
-  /** Looks for addresses still waiting, the oldest first. */
-  const phoneLooks: (() => void)[] = [];
+  /** Held calls still waiting, the oldest first. */
+  const held: { readonly command: string; readonly end: () => void }[] = [];
   let tokenSettings: TokenSettings = structuredClone(
     config.tokenSettings ?? {
       logs_enabled: false,
@@ -325,6 +326,7 @@ export function installFakeBackend(config: FakeConfig): void {
       (phoneAddresses.length > 1 ? phoneAddresses.shift() : phoneAddresses[0]) ?? [];
     const own = phonePage.settings.host_names.map((name): PhoneAddress => ({
       kind: "own",
+      connection: null,
       url: `https://${name}/`,
     }));
     return [...(phonePage.tailscale_login === null ? found : []), ...own];
@@ -560,13 +562,6 @@ export function installFakeBackend(config: FakeConfig): void {
         return phonePage;
       }
       case "phone_addresses":
-        if (config.holdPhoneLook === true) {
-          return new Promise((resolve) => {
-            phoneLooks.push(() => {
-              resolve(lookForAddresses());
-            });
-          });
-        }
         return lookForAddresses();
       case "start_phone_pairing": {
         const expiresAt = new Date(Date.now() + 600_000).toISOString();
@@ -722,7 +717,27 @@ export function installFakeBackend(config: FakeConfig): void {
     }
   };
 
-  mockIPC((command, args) => handle(command, args as Args), { shouldMockEvents: true });
+  mockIPC(
+    (command, args) => {
+      if (config.hold?.includes(command) !== true) {
+        return handle(command, args as Args);
+      }
+      // Done at once, and answered late, as a slow host would.
+      const done = new Promise((resolve) => {
+        resolve(handle(command, args as Args));
+      });
+      done.catch(() => undefined);
+      return new Promise((resolve) => {
+        held.push({
+          command,
+          end: () => {
+            resolve(done);
+          },
+        });
+      });
+    },
+    { shouldMockEvents: true },
+  );
 
   const redeemPhoneCode = (): void => {
     const now = new Date(Date.now()).toISOString();
@@ -754,8 +769,11 @@ export function installFakeBackend(config: FakeConfig): void {
     emit,
     state: () => ({ snapshot, preferences }),
     redeemPhoneCode,
-    finishPhoneLook: () => {
-      phoneLooks.shift()?.();
+    release: (command) => {
+      const next = held.findIndex((waiting) => waiting.command === command);
+      held.splice(next, next < 0 ? 0 : 1).forEach((waiting) => {
+        waiting.end();
+      });
     },
     finishUpdate,
   };

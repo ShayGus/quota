@@ -540,6 +540,10 @@
   color: var(--text);
 }
 
+.phone-places > p {
+  margin: 0;
+}
+
 .phone-places label {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);

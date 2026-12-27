@@ -1,9 +1,11 @@
 //! How a phone reaches the page, driven over real connections.
 //!
 //! Intent, from the request behind this change: the page answers on every
-//! network this computer is on, and the person picks which address the QR code
-//! holds. Kept from the plan before it: a taken port does not stop a first
-//! setup, and a saved sign-in limit stays in force until it is removed.
+//! network this computer is on once the person has picked one of its addresses,
+//! and answers to no name but its own. From its review: a page an earlier
+//! version left on stays on this computer until then. Kept from the plan before
+//! it: a taken port does not stop a first setup, and a saved sign-in limit
+//! stays in force until it is removed.
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
@@ -11,71 +13,129 @@ use std::sync::Arc;
 use chrono::Duration;
 use quota_contracts::{PhoneAddressKind, PhonePageState};
 use quota_core::ports::StoredPhone;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use super::addresses::local_network;
+use super::addresses::{Tailnet, networks};
+use super::server::Ends;
 use super::tests::{EmptyOverview, Fixture, HOST, LOGIN, cookie_of, start};
 use super::{http, server};
 
-#[tokio::test]
-async fn it_answers_on_every_network_at_the_address_it_shows() {
-    let fixture = Fixture::stopped().await;
-    let mut settings = fixture.service.status().await.unwrap().settings;
-    settings.enabled = true;
-    settings.host_names = vec!["http://Desk.Example.com:80/".to_owned(), HOST.to_owned()];
-    // Read back, because the usual port may be taken here.
-    settings.port = server::listen(0)
-        .await
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let port = settings.port;
-    fixture.service.save(settings).await.unwrap();
+const COMPUTER: &str = "my-computer.example.ts.net";
+const HERE: [u8; 4] = [192, 168, 1, 20];
 
-    // Without a network there is no such address, and nothing to list.
-    let network = local_network();
-    let mut expected = vec![
-        (PhoneAddressKind::Own, "http://desk.example.com/".to_owned()),
-        (PhoneAddressKind::Own, format!("https://{HOST}/")),
-    ];
-    if let Some(ip) = network {
-        let url = format!("http://{ip}:{port}/");
-        expected.insert(0, (PhoneAddressKind::LocalNetwork, url));
+/// The fixture's server, on a computer Tailscale calls [`COMPUTER`].
+async fn site(fixture: &Fixture) -> server::Site {
+    server::Site {
+        config: fixture.service.running.lock().await.config.clone(),
+        repository: fixture.service.repository.clone(),
+        source: Arc::new(EmptyOverview),
+        clock: Arc::new(fixture.clock.clone()),
+        pairing: fixture.service.pairing.clone(),
+        tailnet: Arc::new(Tailnet::named(COMPUTER)),
     }
-    let listed = fixture.service.addresses().await;
-    let listed: Vec<_> = listed.into_iter().map(|at| (at.kind, at.url)).collect();
-    assert_eq!(listed, expected);
+}
 
-    // Another loopback number stands for a network when there is none. A
-    // listener on this computer alone would refuse it.
-    let elsewhere = network.unwrap_or(Ipv4Addr::new(127, 0, 0, 2));
-    let mut stream = TcpStream::connect((elsewhere, port)).await.unwrap();
-    let asked = format!("GET / HTTP/1.1\r\nHost: {elsewhere}:{port}\r\n\r\n");
-    stream.write_all(asked.as_bytes()).await.unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).await.unwrap();
-    assert!(answer.starts_with("HTTP/1.1 200 "), "{answer}");
+/// What `site` answers a visitor who reached this computer at `here`.
+async fn ask(site: &server::Site, sent: &str, visitor: [u8; 4], here: [u8; 4]) -> http::Response {
+    let request = http::read_request(&mut sent.as_bytes()).await.unwrap();
+    let ends = Ends {
+        visitor: IpAddr::from(visitor),
+        here: IpAddr::from(here),
+    };
+    site.answer(&request, ends).await
+}
+
+/// An address only a listener on every network answers at. Linux and Windows
+/// have the whole 127 block, for a computer on no network.
+fn beyond_this_computer() -> Ipv4Addr {
+    networks()
+        .first()
+        .map_or(Ipv4Addr::new(127, 0, 0, 2), |network| network.address)
+}
+
+#[tokio::test]
+async fn a_page_left_on_stays_on_this_computer_until_an_address_is_picked() {
+    let fixture = Fixture::serving(None).await;
+    let mut settings = fixture.service.status().await.unwrap().settings;
+    // As an earlier version leaves it.
+    settings.every_network = false;
+    fixture.service.save(settings.clone()).await.unwrap();
+    let elsewhere = (beyond_this_computer(), fixture.port);
+    let host = format!("Host: {HOST}");
+
+    fixture.service.restore().await;
+    TcpStream::connect(elsewhere).await.unwrap_err();
+    assert_eq!(fixture.send("GET /", &[&host], "").await.0, 200);
+    // Neither another save nor the end of a limit opens it.
+    fixture.service.save(settings.clone()).await.unwrap();
+    fixture.service.remove_login_limit().await.unwrap();
+    TcpStream::connect(elsewhere).await.unwrap_err();
+
+    settings.every_network = true;
+    fixture.service.save(settings).await.unwrap();
+    TcpStream::connect(elsewhere).await.unwrap();
+    fixture.service.restore().await;
+    TcpStream::connect(elsewhere).await.unwrap();
+}
+
+#[tokio::test]
+async fn it_answers_to_its_own_addresses_and_to_no_other() {
+    let fixture = Fixture::serving(None).await;
+    let mut site = site(&fixture).await;
+    for (host, status) in [
+        ("192.168.1.20:47823", 200),
+        ("My-Computer.Example.ts.net:47823", 200),
+        (HOST, 200),
+        // A neighbour's number, another network's, and this computer alone.
+        ("192.168.1.21:47823", 421),
+        ("203.0.113.5:47823", 421),
+        ("127.0.0.1:47823", 421),
+        ("other-computer.example.ts.net:47823", 421),
+        ("evil.example", 421),
+    ] {
+        let sent = format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        let answer = ask(&site, &sent, [192, 168, 1, 66], HERE).await;
+        assert_eq!(answer.status(), status, "{host}");
+    }
+    // A page on this computer alone answers only to what the person typed.
+    site.config.every_network = false;
+    for (host, status) in [("192.168.1.20:47823", 421), (COMPUTER, 421), (HOST, 200)] {
+        let sent = format!("GET / HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        let answer = ask(&site, &sent, [127, 0, 0, 1], HERE).await;
+        assert_eq!(answer.status(), status, "{host}");
+    }
 }
 
 #[tokio::test]
 async fn a_phone_on_plain_http_pairs_and_stays_paired() {
     let fixture = Fixture::serving(None).await;
-    for host in [
-        format!("192.168.1.20:{}", fixture.port),
-        format!("my-computer.example.ts.net:{}", fixture.port),
-    ] {
+    let site = site(&fixture).await;
+    let phone = [192, 168, 1, 66];
+    for host in ["192.168.1.20:47823", "my-computer.example.ts.net:47823"] {
         let code = fixture.code().await;
-        let host_line = format!("Host: {host}");
-        let headers = [
-            &host_line,
-            &format!("Origin: http://{host}"),
-            "Content-Type: application/json",
-        ];
         let body = format!(r#"{{"code":"{code}"}}"#);
-        let (status, answer) = fixture.send("POST /api/pair", &headers, &body).await;
-        assert_eq!(status, 200, "{answer}");
+        let typed = |origin: &str| {
+            format!(
+                "POST /api/pair HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\n\
+                 Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                body.len()
+            )
+        };
+        // Neither another address of this computer nor a scheme it does not
+        // serve is where this page's own script runs.
+        for origin in [
+            "http://192.168.1.21:47823".to_owned(),
+            "http://192.168.1.20".to_owned(),
+            format!("https://{host}"),
+        ] {
+            let refused = ask(&site, &typed(&origin), phone, HERE).await;
+            assert_eq!(refused.status(), 403, "{origin}");
+        }
+        let paired = ask(&site, &typed(&format!("http://{host}")), phone, HERE).await;
+        assert_eq!(paired.status(), 200);
+        let mut answer = Vec::new();
+        http::write_response(&mut answer, &paired).await.unwrap();
+        let answer = String::from_utf8(answer).unwrap();
         let line = answer
             .lines()
             .find(|line| line.starts_with("Set-Cookie: quota_phone="))
@@ -84,12 +144,15 @@ async fn a_phone_on_plain_http_pairs_and_stays_paired() {
         // A browser on plain HTTP throws such a cookie away.
         assert!(!line.contains("Secure"), "{line}");
 
-        let cookie = format!("Cookie: {}", cookie_of(&answer).unwrap());
+        let cookie = cookie_of(&answer).unwrap();
         fixture.clock.advance(Duration::minutes(6));
-        let (status, renewed) = fixture
-            .send("GET /api/snapshot", &[&host_line, &cookie], "")
-            .await;
-        assert_eq!(status, 200);
+        let read =
+            format!("GET /api/snapshot HTTP/1.1\r\nHost: {host}\r\nCookie: {cookie}\r\n\r\n");
+        let page = ask(&site, &read, phone, HERE).await;
+        assert_eq!(page.status(), 200);
+        let mut renewed = Vec::new();
+        http::write_response(&mut renewed, &page).await.unwrap();
+        let renewed = String::from_utf8_lossy(&renewed);
         assert!(renewed.contains("Set-Cookie: quota_phone="), "{renewed}");
     }
 }
@@ -131,22 +194,21 @@ async fn a_first_page_moves_off_a_taken_port_and_a_paired_one_does_not() {
 }
 
 #[tokio::test]
-async fn a_login_is_believed_only_from_this_computer() {
+async fn a_saved_limit_admits_its_own_sign_in_through_a_proxy_here_and_no_other() {
     let fixture = Fixture::serving(Some(LOGIN)).await;
-    let site = server::Site {
-        config: fixture.service.running.lock().await.config.clone(),
-        repository: fixture.service.repository.clone(),
-        source: Arc::new(EmptyOverview),
-        clock: Arc::new(fixture.clock.clone()),
-        pairing: fixture.service.pairing.clone(),
-    };
-    let sent = format!(
-        "GET /api/snapshot HTTP/1.1\r\nHost: {HOST}\r\nTailscale-User-Login: {LOGIN}\r\n\r\n"
-    );
-    let request = http::read_request(&mut sent.as_bytes()).await.unwrap();
-    for (visitor, expected) in [([127, 0, 0, 1], 401), ([192, 168, 1, 66], 403)] {
-        let answer = site.answer(&request, IpAddr::from(visitor)).await;
-        assert_eq!(answer.status(), expected, "{visitor:?}");
+    let site = site(&fixture).await;
+    for (visitor, login, expected) in [
+        // Past the limit, and only asked for a code.
+        ([127, 0, 0, 1], LOGIN, 401),
+        ([127, 0, 0, 1], "someone@example.test", 403),
+        // From anywhere else, the visitor wrote the header themselves.
+        ([192, 168, 1, 66], LOGIN, 403),
+    ] {
+        let sent = format!(
+            "GET /api/snapshot HTTP/1.1\r\nHost: {HOST}\r\nTailscale-User-Login: {login}\r\n\r\n"
+        );
+        let answer = ask(&site, &sent, visitor, HERE).await;
+        assert_eq!(answer.status(), expected, "{login} from {visitor:?}");
     }
 }
 

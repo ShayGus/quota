@@ -23,8 +23,12 @@ use quota_domain::tokens::TokenReading;
 pub struct PhonePageSettings {
     /// Whether the page is served. Off by default.
     pub enabled: bool,
-    /// The port it is served on, on every network this computer is on.
+    /// The port it is served on.
     pub port: u16,
+    /// Whether it answers on every network this computer is on. A page an
+    /// earlier version set up answers on this computer alone until the person
+    /// allows more.
+    pub every_network: bool,
     /// Addresses of the person's own, such as a proxy's. The computer's own
     /// addresses need no setting.
     pub host_names: Vec<String>,
@@ -79,6 +83,9 @@ pub struct PhonePageStatus {
 pub struct PhoneAddress {
     /// Which network it belongs to.
     pub kind: PhoneAddressKind,
+    /// What this computer calls its connection to that network, such as
+    /// `Wi-Fi`, when it has a name for it.
+    pub connection: Option<String>,
     /// The whole address, with its port.
     pub url: String,
 }
@@ -87,7 +94,7 @@ pub struct PhoneAddress {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "snake_case")]
 pub enum PhoneAddressKind {
-    /// This computer's address on the network it reaches the internet through.
+    /// This computer's address on a private network.
     LocalNetwork,
     /// The name Tailscale gives this computer.
     TailscaleName,
