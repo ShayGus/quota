@@ -96,21 +96,22 @@ cap, not included quota.
 
 ## Google Antigravity
 
-| Property                  | Value                                                                                                                                                                                                          |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Access method             | Runs `agy usage --json`, the command [Google documents](https://antigravity.google/docs/overview/?tab=cli) for scripts, in Antigravity CLI 1.5.22 or later. Quota makes no request of its own.                 |
-| Identity source           | None. The report names no account and no plan, so the connection is shown as "Antigravity sign-in" and the person names it.                                                                                    |
-| Credential path and owner | Antigravity CLI owns it, in the system credential store or in its own file under `<user profile>/.gemini`. Quota checks only whether that file exists; it never opens, copies or renews it.                    |
-| Response fields           | `command.data.groups[]`: `name`, and `buckets[]` with `window` (`5h` or `weekly`), `remaining_fraction` (the share left, 0 to 1) and `reset_time`.                                                             |
-| Polling cadence           | 900 s, 1800 s with the battery saver, one run at a time                                                                                                                                                        |
-| Multi-account support     | SingleProfile: the account the program is signed in to. A change of account in the program cannot be told apart, because the report names none.                                                                |
-| Live verification         | The signed-out answer was read from version 1.6.4 on Linux and Windows. A signed-in answer has not been read yet: the fixtures follow reports of version 1.5.25 that its users published in its issue tracker. |
-| Undocumented-schema risk  | Low to medium. The command is documented; its fields are not listed one by one. An answer in another form is reported as unsupported, never as a number.                                                       |
+| Property                  | Value                                                                                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Access method             | Runs `agy usage --json`, the command [Google documents](https://antigravity.google/docs/overview/?tab=cli) for scripts, in Antigravity CLI 1.5.22 or later. Quota makes no request of its own.                                                                     |
+| Identity source           | None. The report names no account and no plan, so the connection is shown as "Antigravity sign-in" and the person names it.                                                                                                                                        |
+| Credential path and owner | Antigravity CLI owns it, in the system credential store or in its own file under `<user profile>/.gemini`. Quota checks only whether that file exists; it never opens, copies or renews it.                                                                        |
+| Response fields           | `command.data.groups[]`: `name`, and `buckets[]` with `window` (`5h` or `weekly`), `remaining_fraction` (the share left, 0 to 1) and `reset_time`.                                                                                                                 |
+| Polling cadence           | 900 s, 1800 s with the battery saver, one run at a time                                                                                                                                                                                                            |
+| Multi-account support     | SingleProfile: the account the program is signed in to. A change of account in the program cannot be told apart, because the report names none.                                                                                                                    |
+| Live verification         | 27 December 2026, version 1.6.4: signed out on Linux and Windows, and signed in on Linux from a sign-in kept as a file, where every limit and reset time matched `agy usage`. Google's own share for one limit moved up and down by about a point within a minute. |
+| Undocumented-schema risk  | Low to medium. The command is documented; its fields are not listed one by one. An answer in another form is reported as unsupported, never as a number.                                                                                                           |
 
 Each group of models has its own limits and becomes its own scope, under Google's name for
 it; none is presented as the whole account. A bucket without a share stays unknown, never
-zero, and a reset at the Unix epoch, which the program writes for a period that has not
-started, is no reset. A plan with a weekly limit only is a complete reading.
+zero. A period that has not started has no reset: the program leaves the time out, or
+wrote the Unix epoch in earlier versions. Both periods end in a full reset. A plan with a
+weekly limit only is a complete reading.
 
 How a run works:
 

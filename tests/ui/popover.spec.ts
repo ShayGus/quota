@@ -1,6 +1,7 @@
 /**
  * The main popover: several accounts, each in the state the UI really has.
  */
+import { account, percent, window as quotaWindow } from "../fixtures";
 import { expect, test } from "./harness";
 import {
   antigravityAccount,
@@ -125,13 +126,26 @@ test.describe("popover", () => {
     await expect(card).toContainText("Claude and GPT models");
     await host.screenshotFull("antigravity-card");
 
-    // A name on two lines and a long reset line leave the rings level and every
-    // word inside its own column.
+    // One name takes two lines, and its ring stays level with the others.
     const tops = await card
       .locator(".ring")
       .evaluateAll((rings) => rings.map((ring) => ring.getBoundingClientRect().top));
     expect(tops).toHaveLength(3);
     expect(new Set(tops).size).toBe(1);
+    await card.getByRole("button", { name: /1 model limit/ }).click();
+    await expect(card.getByText("Claude and GPT models weekly")).toBeVisible();
+    await host.screenshotFull("antigravity-card-expanded");
+  });
+
+  test("a long reset line stays inside its ring's column", async ({ open }) => {
+    const windows = (["session", "daily", "weekly"] as const).map((period) =>
+      quotaWindow(period, period, percent(64), { boundaryKind: "next_replenishment" }),
+    );
+    const host = await open(
+      scenario("overview", { accounts: [account("a1", "claude", 1, windows)] }),
+    );
+    const card = host.page.getByRole("article");
+    await expect(card.locator(".quota-button")).toHaveCount(3);
     const outside = await card.locator(".quota-button").evaluateAll((columns) =>
       columns.flatMap((column) => {
         const words = document.createRange();
@@ -144,10 +158,6 @@ test.describe("popover", () => {
       }),
     );
     expect(outside).toEqual([]);
-
-    await card.getByRole("button", { name: /1 model limit/ }).click();
-    await expect(card.getByText("Claude and GPT models weekly")).toBeVisible();
-    await host.screenshotFull("antigravity-card-expanded");
   });
 
   test("a TypeSafe credit balance shows what is left and the first credit to expire", async ({

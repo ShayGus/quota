@@ -1,7 +1,8 @@
 //! Antigravity's usage report, decoded from sanitized fixtures.
 //!
-//! The fixtures follow reports of `agy` 1.5.25 that Antigravity's users
-//! published in its issue tracker, without anything that names an account.
+//! `antigravity_signed_in.json` has the form `agy` 1.6.4 answered with on Linux,
+//! with other numbers. The others follow reports of 1.5.25 that Antigravity's
+//! users published in its issue tracker. None names an account.
 #![expect(
     clippy::tests_outside_test_module,
     reason = "an integration test binary holds nothing but tests and compiles without cfg(test)"
@@ -15,9 +16,10 @@ use chrono::{DateTime, Utc};
 use quota_core::ports::ProviderError;
 use quota_domain::provider::ProviderId;
 use quota_domain::quota::scope::ACCOUNT_RESOURCE;
-use quota_domain::quota::window::{QuotaCategory, QuotaWindow, SourceKind};
+use quota_domain::quota::window::{BoundaryKind, QuotaCategory, QuotaWindow, SourceKind};
 use quota_providers::{OfflineReading, decode_offline};
 
+const SIGNED_IN: &str = include_str!("fixtures/antigravity_signed_in.json");
 const TWO_GROUPS: &str = include_str!("fixtures/antigravity_two_groups.json");
 const WEEKLY_ONLY: &str = include_str!("fixtures/antigravity_weekly_only.json");
 
@@ -80,6 +82,28 @@ fn each_group_keeps_its_name_shares_and_resets() {
         !reading.is_complete(),
         "a missing share is a partial reading"
     );
+}
+
+/// Google says of the 5-hour limit too that it "will fully refresh", and gives no
+/// reset for a period nobody has started.
+#[test]
+fn every_started_period_ends_in_a_full_reset() {
+    let reading = decoded(SIGNED_IN).expect("the report decodes");
+    let resets = reading
+        .windows
+        .iter()
+        .map(|window| (seen(window).2, window.boundary.map(|reset| reset.kind)))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        resets,
+        [
+            (Some("61".to_owned()), Some(BoundaryKind::FullReset)),
+            (Some("34".to_owned()), Some(BoundaryKind::FullReset)),
+            (Some("100".to_owned()), None),
+            (Some("100".to_owned()), None),
+        ]
+    );
+    assert!(reading.is_complete());
 }
 
 /// A Free or Plus plan has a weekly limit only.

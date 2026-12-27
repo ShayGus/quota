@@ -51,17 +51,9 @@ fn window(
     pool: &QuotaPoolId,
     received_at: DateTime<Utc>,
 ) -> Result<Option<QuotaWindow>, ProviderError> {
-    let (category, semantics, seconds) = match bucket.window.as_deref() {
-        Some("5h") => (
-            QuotaCategory::Session,
-            WindowSemantics::RollingPeriod,
-            5 * HOUR,
-        ),
-        Some("weekly") => (
-            QuotaCategory::Weekly,
-            WindowSemantics::AnchoredPeriod,
-            7 * 24 * HOUR,
-        ),
+    let (category, seconds) = match bucket.window.as_deref() {
+        Some("5h") => (QuotaCategory::Session, 5 * HOUR),
+        Some("weekly") => (QuotaCategory::Weekly, 7 * 24 * HOUR),
         _ => {
             tracing::warn!("Antigravity reported a limit over a period Quota does not know");
             return Ok(None);
@@ -77,7 +69,9 @@ fn window(
         resource_label: &group.name,
         bucket_id: bucket.id.as_deref(),
         metric_role: MetricRole::IncludedAllowance,
-        semantics,
+        // Google says of both periods that they "will fully refresh" at the
+        // reset time, and gives none until a period has started.
+        semantics: WindowSemantics::AnchoredPeriod,
         duration_seconds: Some(seconds),
         received_at,
     };
