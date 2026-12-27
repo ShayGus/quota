@@ -403,35 +403,46 @@ page, and changes nothing. It is off until you turn it on.
 
 <img align="right" width="260" src="images/phone-page.png" alt="The phone page: three accounts with their remaining allowance">
 
-Quota serves the page on your computer only. To reach it from your phone you need a
-private way to your computer that gives it an `https://` address. With
-[Tailscale](https://tailscale.com), which has a free personal plan:
-
-1. Install Tailscale on your computer and your phone, and sign in to both with the same
-   account. In Tailscale's admin console, turn on MagicDNS and HTTPS certificates.
-2. In Quota, open **Settings → Phone** and turn on **Phone page**.
-3. On your computer, run the command shown there, `tailscale serve --bg 47823`. It prints
-   an address such as `https://my-computer.example.ts.net`.
-4. Enter that address in **Address your phone opens** and choose **Save**.
-5. Choose **Pair a phone**. On your phone, open the address and type the code. A code
+1. In Quota, open **Settings → Phone** and turn on **Phone page**.
+2. Pick where your phone will open it:
+   - **Local network**, for a phone on the same network. On several networks at once, each
+     is listed with its connection's name, such as **Wi-Fi**.
+   - **Tailscale name** or **Tailscale address**, for a phone anywhere, when both devices
+     are on your [Tailscale](https://tailscale.com) network.
+3. Scan the QR code with your phone's camera and type the code shown beside it. The code
    works once, for ten minutes, and stops working after five wrong tries.
+
+The QR code holds the address you picked, with its port, such as
+`http://192.168.1.20:47823`. It does not limit who can reach the page: once you have
+picked one of your computer's addresses, the page answers at all of them, on every private
+network the computer is on and on Tailscale. It never answers at a public address. Before
+that, only the computer itself can open it. To use a second address on the same phone,
+pair it there too.
 
 Add the page to your phone's home screen to open it like an app. Some phones keep that
 copy apart from the browser, so it may ask for a code of its own.
 
-> **Use Tailscale Serve, never Tailscale Funnel.** Serve reaches only the devices on your
-> own Tailscale network. Funnel puts the page on the public internet.
-
 <br clear="right">
 
-**Another private way** works if it passes requests to `127.0.0.1` on the port in
-**Settings → Phone**, keeps the `Host` name your phone asked for, and uses HTTPS. A
-reverse proxy on your own VPN is one. Plain `http://` does not work, because the browser
-does not keep the pairing without HTTPS. Never forward the port from your router.
+> **On your local network the page is not encrypted.** Someone who can capture that
+> network's traffic could read the page or copy a phone's access to it. Tailscale encrypts
+> what it carries, so pick it on a network you share. Never forward the port from your
+> router.
 
-**A second check, for Tailscale.** Fill in **Only this Tailscale sign-in** to refuse
-anyone else on the same Tailscale network, before they see even the page that asks for a
-code. A phone must still be paired.
+**An address of your own**, such as a proxy on your VPN, goes under **Use another address
+or port**. The proxy passes requests to the port shown there and keeps the `Host` name
+your phone asked for. A proxy on another computer can reach the page once you have picked
+one of your computer's own addresses.
+
+**A page you set up in version 0.1.13** keeps working at its address, and still answers
+only a proxy on your computer, such as Tailscale Serve. To open it without one, choose
+**Pair a phone** and pick another address.
+
+**A limit from an earlier version.** Quota 0.1.13 could limit the page to one Tailscale
+sign-in. A saved limit stays in force and is shown under **Phone page**, where **Remove
+limit** ends it. Only Tailscale Serve on your computer can tell Quota who is asking, so a
+limited page offers just the address you entered for it. Remove the limit to use the
+addresses above.
 
 **What the phone is sent**: each account's provider, nickname, remaining allowance, reset
 times, balance and status, and the tokens used without the models. It is not sent emails,
@@ -439,14 +450,14 @@ workspaces, credentials or file locations. With **Hide account names** on it is 
 "Account 1", "Account 2" instead of nicknames, and a nickname that holds an `@` is always
 replaced.
 
-**When the computer is off or asleep**, the phone shows the last page it received and says
-how old it is.
+**When the computer is off or asleep**, a page left open on your phone keeps its last
+readings and says how old they are. Opening it again works only at an `https://` address
+of your own, where the phone keeps the last page. At every other address it does not open.
 
-**To stop**, choose **Remove** beside a phone, or turn **Phone page** off. A removed phone
-deletes the page it kept when it next reaches your computer; until then it can still show
-that last page. With the phone page off nothing answers, so a phone keeps its last page:
-remove the phone and open the page on it once first, or clear the site's data in its
-browser. `tailscale serve reset` stops everything Tailscale serves from your computer.
+**To stop**, choose **Remove** beside a phone, or turn **Phone page** off. At an
+`https://` address, a removed phone deletes the page it kept when it next reaches your
+computer; until then it can still show it. To clear it at once, clear the site's data in
+its browser.
 
 ## Report a bug
 
@@ -556,7 +567,7 @@ this computer and applies immediately.
     <td valign="top" width="33%"><img src="images/settings-accounts.png" alt="Settings, Accounts"><br><sub>Accounts</sub></td>
   </tr>
   <tr>
-    <td valign="top" width="33%"><img src="images/settings-phone.png" alt="Settings, Phone: the page's address and one paired phone"><br><sub>Phone</sub></td>
+    <td valign="top" width="33%"><img src="images/settings-phone.png" alt="Settings, Phone: the choice of address, the QR code to scan and the one-time code beside it"><br><sub>Phone</sub></td>
     <td valign="top" width="33%"><img src="images/settings-tokens.png" alt="Settings, Tokens: log reading turned on, with two folders read and one suggested"><br><sub>Tokens</sub></td>
   </tr>
 </table>
@@ -630,12 +641,13 @@ Alerts are not repeated within the same quota window.
 ### Phone
 
 - **Phone page** serves a read-only page to the phones you pair. Off by default.
-- **Address your phone opens** is the address your private network gives this computer.
-  Quota answers no other; separate several with commas.
-- **Only this Tailscale sign-in** also refuses every other Tailscale user. Optional.
-- **Port** is where Quota serves the page on this computer. Change it if another program
-  uses it.
-- **Pair a phone** shows a one-time code. **Remove** ends one phone's access.
+- **Pair a phone** asks which address your phone will open, then shows it as a QR code
+  beside a one-time code. Picking one of your computer's addresses lets the page answer on
+  every private network your computer is on, and on Tailscale. **Remove** ends one phone's
+  access.
+- **Use another address or port** holds an address Quota cannot find itself, for a VPN or
+  proxy of your own, and the port the page uses. Separate several addresses with commas.
+- **Remove limit** appears only when an earlier version saved a Tailscale sign-in limit.
 
 [On your phone](#on-your-phone) explains the setup.
 
@@ -703,8 +715,8 @@ Quota has no server in the cloud and no account of its own, and collects nothing
 - **What it contacts**: only the providers you add, to read your remaining allowance, the
   same way their own apps do; and GitHub, to check for updates.
 - **What it shows elsewhere**: nothing, unless you turn on the
-  [phone page](#on-your-phone). It then answers only the phones you pair, and only over
-  the private way you set up.
+  [phone page](#on-your-phone). It then answers on your computer's private networks and
+  Tailscale, and shows your accounts only to the phones you pair.
 - **What it reads**: the sign-in files of Codex, Claude Code, Cursor and the provider CLIs
   you choose to use, read-only. It never changes or refreshes them, and disconnecting an
   account does not sign you out of those tools.

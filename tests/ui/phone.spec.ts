@@ -266,9 +266,14 @@ test.describe("the phone page", () => {
   }) => {
     await openKept(page, host);
     host.addressKnown = false;
-    // The open page's own next reading, which is how a phone finds out.
-    await page.evaluate(() => fetch("/api/snapshot"));
+    // Coming back into view is one of the moments the open page reads again.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await expect(
+      page.getByRole("heading", { name: "Quota does not show this page to you" }),
+    ).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => caches.has("quota-page"))).toBe(false);
+    await screenshot(page, "phone-refused");
   });
 
   test("a phone that was removed loses the page it kept", async ({ page, host }) => {

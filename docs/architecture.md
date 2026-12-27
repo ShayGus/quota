@@ -3,7 +3,7 @@
 Quota is a Tauri 2 desktop application. Rust owns provider access, polling, identity,
 normalisation, ranking, credentials, durable storage, notifications, and native lifecycle.
 React owns presentation and transient interaction state. There is no hosted service. The
-optional [phone page](#phone-page) is served by the application itself, on loopback.
+optional [phone page](#phone-page) is served by the application itself.
 
 ## Crate dependency graph
 
@@ -119,20 +119,44 @@ release side is described in [Releasing](RELEASING.md).
 [`src-tauri/src/phone/`](../src-tauri/src/phone/) serves a read-only copy of the overview
 to a phone's browser. It is off by default, and nothing listens while it is off.
 
-Quota owns the lock, not the transport. The listener binds `127.0.0.1`, a constant no
-setting widens, and speaks plain HTTP. Something else on the computer, such as Tailscale
-Serve, carries it to the phone over HTTPS. The [user guide](user-guide.md#on-your-phone)
-says how to set that up.
+Settings asks which of the computer's addresses the phone will open, and shows that one,
+with its port, as a QR code. Until one of the computer's own is picked, the listener binds
+`127.0.0.1`. The first such pick saves `every_network`, and the listener then binds
+`0.0.0.0`: the page answers on every private IPv4 network the computer is on, and on
+Tailscale, over plain HTTP. The address itself is not saved, because the page answers at
+all of them. Before Settings shows a QR code for one of them, the host opens that address
+itself and checks that this page is what answers. A page that version 0.1.13 set up was
+for a proxy on the same computer, so the migration leaves `every_network` off, and neither
+a restart nor another save turns it on.
 
-- `server` decides who may ask. Any program on the computer can reach a loopback port and
-  write any header, so a header can refuse a request and never admits one. Every request
-  must name a configured `Host`, which stops a web page that points its own name at this
-  computer. When a Tailscale sign-in is set, `Tailscale-User-Login` must match it. Neither
-  is enough: readings need the cookie of a paired phone.
+- `addresses` lists them: the computer's address on each private network it is on, with
+  the connection's name; the name and the number Tailscale gives the computer; and any
+  address the person typed. A typed one that is the computer's own is listed once, as the
+  computer's. For Tailscale it runs the installed program, never through a shell, with one
+  fixed call: its status without the other computers. It changes nothing in Tailscale and
+  does not use Serve or Funnel.
+- `server` decides who may ask. Anyone on those networks can reach the port and write any
+  header, so a header can refuse a request and never admits one. A visitor who reached a
+  public address of the computer is always refused. A `Host` must be a typed address, the
+  very IPv4 address the visitor connected to, or this computer's Tailscale name, and only
+  a typed one before `every_network` is on. That stops a web page that points its own name
+  at this computer. The Tailscale name is asked for again when a visitor uses one not seen
+  yet, at most every ten seconds. When an earlier version saved a Tailscale sign-in limit,
+  `Tailscale-User-Login` must match it on a connection from this computer itself, where
+  Tailscale Serve runs; no setting makes a new limit. None of this is enough: readings
+  need the cookie of a paired phone. On Windows the listener takes its port exclusively.
+  Otherwise it would open beside a program that has the port on one network, and that
+  program would keep that network's visitors.
 - `pairing` holds the one code that may be waiting: eight digits, one use, ten minutes,
   five wrong attempts. It lives in memory, as a hash. Redeeming it sets a random key in a
-  `__Host-` cookie that is `HttpOnly`, `Secure` and `SameSite=Strict`; SQLite keeps only
-  the key's hash, so the database cannot open the page. Removing a phone deletes its row.
+  cookie that is `HttpOnly` and `SameSite=Strict`, and at an `https://` address also
+  `Secure` with the `__Host-` prefix. SQLite keeps only the key's hash, so the database
+  cannot open the page. Removing a phone deletes its row.
+
+On a local network, plain HTTP leaves the page and the cookie readable to anyone who can
+capture that network's traffic. Settings says so beside that address. Tailscale encrypts
+what it carries.
+
 - `payload` builds what a phone is sent, from the host's snapshot but as its own type,
   `PhonePage`. A field reaches a phone only when it is added there. It has no identity
   label, email, connection detail, path or credential, and its identifiers mean nothing
@@ -150,8 +174,9 @@ runs a command or changes anything but the list of paired phones.
 binds Tauri at startup, so the phone has its own entry and an HTTP transport, and draws
 the overview's own cards without their handlers. The build fails if Tauri's IPC reaches
 it. Its service worker asks the computer first and keeps the last page, which is then
-shown with its age. It deletes that page once Quota says the phone is not paired; an error
-that is not Quota's own, such as a proxy's, deletes nothing.
+shown with its age. Browsers run one only at an `https://` address, so at the others no
+page is kept. It deletes that page once Quota says the phone is not paired; an error that
+is not Quota's own, such as a proxy's, deletes nothing.
 
 ## Token counts
 

@@ -19,13 +19,14 @@
     "check": "bun tools/checks.mjs",
     "prepare": "git config core.hooksPath .githooks",
     "build:e2e": "bun tools/e2e/build-apps.mjs",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:e2e": "bun tools/e2e/run.mjs",
     "inspect": "tauri dev --features agent-inspection --config '{\"app\":{\"security\":{\"capabilities\":[\"overview-capability\",\"settings-capability\",\"widget-capability\",\"agent-inspection-capability\"]}}}'",
     "docs:screenshots": "bun tools/docs/screenshots.mjs"
   },
   "dependencies": {
     "@tauri-apps/api": "2.12.1",
     "@tauri-apps/plugin-autostart": "2.7.0",
+    "qr": "0.7.2",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   },

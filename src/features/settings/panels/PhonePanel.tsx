@@ -1,15 +1,17 @@
 /**
  * The phone page's settings.
  *
- * The page is off until the person turns it on. Quota serves it on this
- * computer only, so the panel asks for the address their private network gives
- * it, pairs a phone with a one-time code, and lists the paired phones. The
- * code is shown once, here, and disappears when a phone uses it.
+ * The page is off until the person turns it on. The panel then asks which of the
+ * computer's addresses the phone will open. The first such pick lets the host
+ * answer on every network; before it, only the computer itself reaches the
+ * page. An address the page answers at is shown as a QR code beside a one-time
+ * code, which is shown once, here, and disappears when a phone uses it.
  */
-import { useEffect, useId, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 
 import type {
   PairedPhone,
+  PhoneAddress,
   PhonePageSettings,
   PhonePageStatus,
   PhonePairingCode,
@@ -19,6 +21,8 @@ import { formatAge, instantOf } from "../../../shared/format/duration";
 import { launch } from "../../../shared/ipc/report";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { SettingRow, SettingsTitle, Switch } from "../Primitives";
+import { LoginLimit, OtherAddress } from "./PhoneNetwork";
+import { AddressChoice, Notice, PairingCode } from "./PhonePairing";
 
 /** How often the panel asks whether a phone has used the code on screen. */
 export const PAIRING_POLL_MS = 2000;
@@ -28,9 +32,47 @@ export interface PhoneActions {
   readonly read: () => Promise<PhonePageStatus | null>;
   /** Answers the new status, or the words for why the settings were refused. */
   readonly save: (settings: PhonePageSettings) => Promise<PhonePageStatus | string>;
+  readonly addresses: () => Promise<readonly PhoneAddress[] | null>;
+  /** Whether the page answers at one of those addresses now. */
+  readonly answers: (address: PhoneAddress) => Promise<boolean>;
   readonly startPairing: () => Promise<PhonePairingCode | null>;
   readonly cancelPairing: () => Promise<boolean>;
   readonly remove: (phoneId: string) => Promise<PhonePageStatus | null>;
+  readonly removeLimit: () => Promise<PhonePageStatus | null>;
+}
+
+/** What stands between the switch and the paired phones. */
+type Step =
+  | { readonly kind: "idle" }
+  | { readonly kind: "looking" }
+  | {
+      readonly kind: "asking";
+      readonly addresses: readonly PhoneAddress[];
+      readonly picked: PhoneAddress | null;
+      /** Whether the page was seen to answer at the picked address. */
+      readonly answers: boolean;
+      readonly code: PhonePairingCode | null;
+    }
+  | { readonly kind: "silent" };
+
+const IDLE: Step = { kind: "idle" };
+
+/** The step to go on from when what it waited for will not come. */
+function retryable(step: Step): Step {
+  if (step.kind === "looking") {
+    return IDLE;
+  }
+  return step.kind === "asking" && (step.code === null || !step.answers)
+    ? { ...step, picked: null }
+    : step;
+}
+
+/** What one control changes. The rest stays as the last save left it. */
+type Change = Partial<PhonePageSettings>;
+
+interface Refusal {
+  readonly by: "switch" | "form";
+  readonly reason: string;
 }
 
 export function PhonePanel({
@@ -43,50 +85,186 @@ export function PhonePanel({
   readonly now: number;
 }): JSX.Element {
   const [status, setStatus] = useState<PhonePageStatus | null>(null);
-  const [code, setCode] = useState<PhonePairingCode | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [step, setStep] = useState<Step>(IDLE);
+  /** Why a save was refused, said beside the control that asked for it. */
+  const [refused, setRefused] = useState<Refusal | null>(null);
   const [saves, setSaves] = useState(0);
-  const shown = code !== null;
+  /** Counts what the person started, so an answer to something older is dropped. */
+  const attempt = useRef(0);
+  /** One save at a time: each starts from the settings the last one left. */
+  const saving = useRef(false);
+  const saved = useRef<PhonePageSettings | null>(null);
+  /** What the person asked for during a save, to be saved after it. */
+  const waiting = useRef<{ change: Change; by: Refusal["by"] } | null>(null);
+  /** The latest pick, which a save that opens the page goes on with. */
+  const latestPick = useRef<PhoneAddress | null>(null);
+  const shown = step.kind === "asking" && step.code !== null;
+
+  const take = useCallback((next: PhonePageStatus): void => {
+    saved.current = next.settings;
+    setStatus(next);
+  }, []);
+
+  const receive = useCallback(
+    (asked: number, next: PhonePageStatus | null): void => {
+      if (next === null || asked !== attempt.current) {
+        return;
+      }
+      take(next);
+      // The host forgets a code once it is used, spent, or too old.
+      if (next.pairing_expires_at === null) {
+        setStep((current) =>
+          current.kind === "asking" && current.code !== null ? IDLE : current,
+        );
+      }
+    },
+    [take],
+  );
 
   useEffect(() => {
-    let current = true;
     const read = (): void => {
+      const asked = attempt.current;
       launch(
         actions.read().then((next) => {
-          if (!current || next === null) {
-            return;
-          }
-          setStatus(next);
-          // The host forgets a code once it is used, spent, or too old.
-          if (next.pairing_expires_at === null) {
-            setCode(null);
-          }
+          receive(asked, next);
         }),
       );
     };
     read();
     const timer = shown ? window.setInterval(read, PAIRING_POLL_MS) : undefined;
     return () => {
-      current = false;
       window.clearInterval(timer);
     };
-  }, [actions, shown]);
+  }, [actions, receive, shown]);
 
-  const save = (settings: PhonePageSettings): void => {
-    setProblem(null);
+  const ask = async (): Promise<void> => {
+    const mine = ++attempt.current;
+    setStep({ kind: "looking" });
+    const addresses = await actions.addresses();
+    if (mine === attempt.current) {
+      setStep(
+        addresses === null
+          ? IDLE
+          : { kind: "asking", addresses, picked: null, answers: false, code: null },
+      );
+    }
+  };
+
+  /** Saves, and answers the new status, or `null` after saying why it was not. */
+  const store = async (
+    change: Change,
+    by: Refusal["by"],
+  ): Promise<PhonePageStatus | null> => {
+    if (saved.current === null) {
+      return null;
+    }
+    const mine = ++attempt.current;
+    saving.current = true;
+    setRefused(null);
+    const answer = await actions.save({ ...saved.current, ...change }).finally(() => {
+      saving.current = false;
+    });
+    if (typeof answer === "string") {
+      setRefused({ by, reason: answer });
+      // The save dropped the answer a step was waiting for.
+      if (mine === attempt.current) {
+        setStep(retryable);
+      }
+      return null;
+    }
+    take(answer);
+    setSaves((count) => count + 1);
+    return answer;
+  };
+
+  /** Starts the save that waited for the last one, if there is one. */
+  const saveWaiting = (): boolean => {
+    const next = waiting.current;
+    waiting.current = null;
+    if (next !== null) {
+      launch(save(next.change, next.by));
+    }
+    return next !== null;
+  };
+
+  const pick = async (address: PhoneAddress): Promise<void> => {
+    if (step.kind !== "asking") {
+      return;
+    }
+    latestPick.current = address;
+    const opens = address.kind !== "own" && saved.current?.every_network === false;
+    // Opening the page to more networks withdraws a code still waiting.
+    let code = opens ? null : step.code;
+    setStep({ ...step, picked: address, answers: false, code });
+    if (saving.current) {
+      return;
+    }
+    if (opens) {
+      const opened = await store({ every_network: true }, "switch");
+      if (saveWaiting() || opened?.state.kind !== "serving") {
+        return;
+      }
+    }
+    const mine = ++attempt.current;
+    const answers = await actions.answers(latestPick.current);
+    if (mine !== attempt.current) {
+      return;
+    }
+    if (!answers) {
+      setStep({ kind: "silent" });
+      launch(actions.cancelPairing());
+      return;
+    }
+    // The code says nothing about the address, so another pick keeps it.
+    code ??= await actions.startPairing();
+    if (mine === attempt.current) {
+      setStep((current) =>
+        current.kind !== "asking"
+          ? current
+          : {
+              ...current,
+              answers,
+              code,
+              picked: code === null ? null : current.picked,
+            },
+      );
+    }
+  };
+
+  const save = async (change: Change, by: Refusal["by"]): Promise<void> => {
+    if (saving.current) {
+      waiting.current = { change: { ...waiting.current?.change, ...change }, by };
+      return;
+    }
+    const answer = await store(change, by);
+    if (saveWaiting() || answer === null) {
+      return;
+    }
+    attempt.current += 1;
+    // Saving withdraws a code still waiting.
+    setStep(IDLE);
+    if (answer.state.kind === "serving") {
+      await ask();
+    }
+  };
+
+  const cancel = (): void => {
+    attempt.current += 1;
+    setStep(IDLE);
+    launch(actions.cancelPairing());
+  };
+
+  const keep = (answer: Promise<PhonePageStatus | null>): void => {
     launch(
-      actions.save(settings).then((answer) => {
-        if (typeof answer === "string") {
-          setProblem(answer);
-          return;
-        }
-        // Saving withdraws a code still waiting.
-        setCode(null);
-        setStatus(answer);
-        setSaves((count) => count + 1);
+      answer.then((next) => {
+        if (next !== null) take(next);
       }),
     );
   };
+
+  const settings = status?.settings;
+  const on = settings?.enabled === true;
+  const limited = status !== null && status.tailscale_login !== null;
 
   return (
     <>
@@ -94,228 +272,130 @@ export function PhonePanel({
         title="Phone"
         intro="See your account use in your phone's browser, over your own private network."
       />
-      {status === null ? null : (
+      {status === null || settings === undefined ? null : (
         <>
           <SettingRow
             label="Phone page"
-            description="A read-only page. Only the phones you pair can open it."
+            description="A read-only page for your phone's browser. Only the phones you pair can see your accounts."
             control={
               <Switch
-                checked={status.settings.enabled}
+                checked={on}
                 label="Phone page"
                 onChange={(enabled) => {
-                  save({ ...status.settings, enabled });
+                  launch(save({ enabled }, "switch"));
                 }}
               />
             }
           />
-          {status.settings.enabled ? (
+          {on && status.tailscale_login !== null ? (
+            <LoginLimit
+              login={status.tailscale_login}
+              hidden={preferences.privacy.alias_mode === "stable_aliases"}
+              onRemove={() => {
+                // The addresses on screen leave out those the limit rules out.
+                cancel();
+                keep(actions.removeLimit());
+              }}
+            />
+          ) : null}
+          {refused?.by === "switch" ? (
+            <p className="phone-problem" role="alert">
+              {refused.reason}
+            </p>
+          ) : null}
+          {!on ? null : status.state.kind === "failed" ? (
+            <Notice
+              title="Quota could not open the page"
+              onRetry={() => {
+                launch(save({}, "switch"));
+              }}
+            >
+              {status.state.reason}
+            </Notice>
+          ) : step.kind === "looking" ? (
+            <p className="phone-looking" role="status">
+              Finding this computer&apos;s addresses
+            </p>
+          ) : step.kind === "idle" ? (
+            <div className="phone-idle">
+              <button
+                type="button"
+                className="button"
+                onClick={() => {
+                  launch(ask());
+                }}
+              >
+                Pair a phone
+              </button>
+            </div>
+          ) : step.kind === "silent" ? (
+            <Notice
+              title="Quota does not answer at this address"
+              onRetry={() => {
+                launch(ask());
+              }}
+            >
+              This computer may have left that network. Try again to see its addresses
+              now.
+            </Notice>
+          ) : step.addresses.length === 0 ? (
+            <Notice
+              title={
+                limited
+                  ? "The limit needs your own address"
+                  : "This computer is not on a network"
+              }
+              onRetry={() => {
+                launch(ask());
+              }}
+            >
+              {limited
+                ? "Only Tailscale Serve on this computer tells Quota who is asking. Enter the address it gives the page under Use another address or port, or remove the limit."
+                : "Connect it to Wi-Fi, a cable or Tailscale, then try again."}
+            </Notice>
+          ) : (
             <>
-              {code === null ? (
-                <ReachForm
-                  // Every save shows what the host kept, even when cleaning up
-                  // what was typed left the settings as they were.
-                  key={saves}
-                  settings={status.settings}
-                  hideNames={preferences.privacy.alias_mode === "stable_aliases"}
-                  problem={
-                    problem ??
-                    (status.state.kind === "failed" ? status.state.reason : null)
-                  }
-                  onSave={save}
-                  onPair={
-                    status.state.kind === "serving"
-                      ? () => {
-                          launch(actions.startPairing().then(setCode));
-                        }
-                      : null
-                  }
-                />
-              ) : (
+              <AddressChoice
+                addresses={step.addresses}
+                picked={step.picked}
+                open={settings.every_network}
+                limited={limited}
+                onPick={(address) => {
+                  launch(pick(address));
+                }}
+              />
+              {step.picked === null || step.code === null || !step.answers ? null : (
                 <PairingCode
-                  address={status.settings.host_names[0] ?? ""}
-                  code={code}
+                  address={step.picked}
+                  code={step.code}
                   now={now}
-                  onCancel={() => {
-                    setCode(null);
-                    launch(actions.cancelPairing());
-                  }}
+                  onCancel={cancel}
                 />
               )}
             </>
-          ) : problem === null ? null : (
-            <p className="phone-problem" role="alert">
-              {problem}
-            </p>
           )}
           <Phones
             phones={status.phones}
             now={now}
             onRemove={(phoneId) => {
-              launch(
-                actions.remove(phoneId).then((next) => {
-                  if (next !== null) setStatus(next);
-                }),
-              );
+              keep(actions.remove(phoneId));
             }}
           />
+          {on ? (
+            <OtherAddress
+              // Every save shows what the host kept, and so does a port the
+              // host moved to by itself.
+              key={`${String(saves)}:${String(settings.port)}`}
+              settings={settings}
+              problem={refused?.by === "form" ? refused.reason : null}
+              onSave={(next) => {
+                launch(save(next, "form"));
+              }}
+            />
+          ) : null}
         </>
       )}
     </>
-  );
-}
-
-/** The ports the host takes; the lower ones need an administrator. */
-const PORTS = { lowest: 1024, highest: 65_535 } as const;
-
-/**
- * Where the phone finds the page, and who else may not. A change is saved
- * before a phone is paired, so no code is given out under the old settings.
- */
-function ReachForm({
-  settings,
-  hideNames,
-  problem,
-  onSave,
-  onPair,
-}: {
-  readonly settings: PhonePageSettings;
-  readonly hideNames: boolean;
-  readonly problem: string | null;
-  readonly onSave: (settings: PhonePageSettings) => void;
-  /** Shows a code, or `null` while the page is not served. */
-  readonly onPair: (() => void) | null;
-}): JSX.Element {
-  const id = useId();
-  const [address, setAddress] = useState(settings.host_names.join(", "));
-  const [login, setLogin] = useState(settings.tailscale_login ?? "");
-  const [port, setPort] = useState(String(settings.port));
-  const [portRefused, setPortRefused] = useState(false);
-  const next: PhonePageSettings = {
-    enabled: true,
-    port: Number(port),
-    host_names: address.split(/[\s,]+/).filter((name) => name !== ""),
-    tailscale_login: login.trim() === "" ? null : login.trim(),
-  };
-  const changed = JSON.stringify(next) !== JSON.stringify(settings);
-  const validPort =
-    /^\d+$/.test(port) && next.port >= PORTS.lowest && next.port <= PORTS.highest;
-  const shownProblem = portRefused
-    ? `Use a port from ${String(PORTS.lowest)} to ${String(PORTS.highest)}.`
-    : problem;
-  return (
-    <form
-      className="phone-form"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setPortRefused(!validPort);
-        if (validPort) onSave(next);
-      }}
-    >
-      <label className="field-label" htmlFor={`${id}-address`}>
-        Address your phone opens
-      </label>
-      <input
-        id={`${id}-address`}
-        type="text"
-        autoComplete="off"
-        spellCheck={false}
-        placeholder="my-computer.example.ts.net"
-        value={address}
-        aria-describedby={`${id}-address-hint`}
-        onChange={(event) => {
-          setAddress(event.currentTarget.value);
-        }}
-      />
-      <div className="form-hint" id={`${id}-address-hint`}>
-        With Tailscale, run <code>tailscale serve --bg {settings.port}</code> and enter
-        the address it prints. Do not use Tailscale Funnel: it is public.
-      </div>
-      <label className="field-label" htmlFor={`${id}-login`}>
-        Only this Tailscale sign-in (optional)
-      </label>
-      <input
-        id={`${id}-login`}
-        type="text"
-        className={hideNames ? "masked" : undefined}
-        autoComplete="off"
-        spellCheck={false}
-        placeholder={hideNames ? undefined : "you@example.com"}
-        value={login}
-        aria-describedby={hideNames ? `${id}-login-hint` : undefined}
-        onChange={(event) => {
-          setLogin(event.currentTarget.value);
-        }}
-      />
-      {hideNames ? (
-        <div className="form-hint" id={`${id}-login-hint`}>
-          Hidden while Hide account names is on.
-        </div>
-      ) : null}
-      <details className="phone-port">
-        <summary>Port</summary>
-        <input
-          type="text"
-          inputMode="numeric"
-          aria-label="Port"
-          value={port}
-          aria-invalid={portRefused}
-          onChange={(event) => {
-            setPort(event.currentTarget.value.trim());
-            setPortRefused(false);
-          }}
-        />
-      </details>
-      {shownProblem === null ? null : (
-        <p className="phone-problem" role="alert">
-          {shownProblem}
-        </p>
-      )}
-      {changed ? (
-        <button type="submit" className="button primary">
-          Save
-        </button>
-      ) : onPair === null ? null : (
-        <button type="button" className="button" onClick={onPair}>
-          Pair a phone
-        </button>
-      )}
-    </form>
-  );
-}
-
-/** The code, while a phone may use it. */
-function PairingCode({
-  address,
-  code,
-  now,
-  onCancel,
-}: {
-  readonly address: string;
-  readonly code: PhonePairingCode;
-  readonly now: number;
-  readonly onCancel: () => void;
-}): JSX.Element {
-  const left = Math.max(
-    1,
-    // Not rounded up: the window's clock ticks, so it can trail the host's.
-    Math.round(((instantOf(code.expires_at) ?? now) - now) / 60_000),
-  );
-  return (
-    <div className="phone-code" role="status">
-      <p>
-        On your phone, open <strong>https://{address}</strong> and type
-      </p>
-      <output aria-label="Pairing code">
-        {code.code.slice(0, 4)} {code.code.slice(4)}
-      </output>
-      <p>
-        Works once, for {left} more {left === 1 ? "minute" : "minutes"}.
-      </p>
-      <button type="button" className="button" onClick={onCancel}>
-        Cancel
-      </button>
-    </div>
   );
 }
 
@@ -370,8 +450,8 @@ function Phones({
           }}
         >
           <p>
-            It will no longer open the page. The last page it kept is deleted when it next
-            reaches this computer.
+            It will no longer open the page. If it kept the last page, that is deleted
+            when it next reaches this computer.
           </p>
         </Dialog>
       )}

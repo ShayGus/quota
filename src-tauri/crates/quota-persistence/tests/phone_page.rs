@@ -16,8 +16,9 @@
 mod support;
 
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, StoredPhone};
-use quota_persistence::SqliteRepositories;
 use quota_persistence::ports::SqlitePhonePageAdapter;
+use quota_persistence::sqlite::open_pool;
+use quota_persistence::{SqlitePoolSettings, SqliteRepositories};
 
 use support::{TempDir, at, migrated};
 
@@ -38,11 +39,18 @@ async fn settings_and_phones_survive_a_restart() {
         port: 47_823,
         host_names: vec!["quota.example.ts.net".to_owned()],
         tailscale_login: Some("person@example.test".to_owned()),
+        every_network: true,
     };
     {
         let pool = migrated(&directory).await;
         let page = SqlitePhonePageAdapter::new(SqliteRepositories::new(pool.clone()));
         assert_eq!(page.load_config().await.unwrap(), None);
+        // Turned on first, and an address picked after it, as a person does.
+        let turned_on = PhonePageConfig {
+            every_network: false,
+            ..config.clone()
+        };
+        page.save_config(&turned_on).await.unwrap();
         page.save_config(&config).await.unwrap();
         page.add_phone(&iphone(), "hash-1").await.unwrap();
         page.mark_seen("phone-1", at(5)).await.unwrap();
@@ -57,6 +65,41 @@ async fn settings_and_phones_survive_a_restart() {
     };
     assert_eq!(page.phones().await.unwrap(), vec![seen.clone()]);
     assert_eq!(page.phone_by_hash("hash-1").await.unwrap(), Some(seen));
+}
+
+/// Nobody who set the page up in an earlier version agreed to more networks.
+#[tokio::test]
+async fn a_page_saved_before_networks_were_a_choice_stays_on_this_computer() {
+    let directory = TempDir::new("phone-upgrade");
+    let pool = open_pool(&directory.database(), SqlitePoolSettings::default())
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0007_phone_page.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(
+        r#"INSERT INTO phone_page VALUES
+            (1, 1, 48000, '["quota.example.ts.net"]', 'person@example.test');"#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::raw_sql(include_str!("../migrations/0009_phone_page_networks.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    let page = SqlitePhonePageAdapter::new(SqliteRepositories::new(pool));
+    assert_eq!(
+        page.load_config().await.unwrap(),
+        Some(PhonePageConfig {
+            enabled: true,
+            port: 48_000,
+            host_names: vec!["quota.example.ts.net".to_owned()],
+            tailscale_login: Some("person@example.test".to_owned()),
+            every_network: false,
+        })
+    );
 }
 
 #[tokio::test]

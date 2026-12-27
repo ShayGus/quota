@@ -88,8 +88,19 @@ empty home each run gets, and `semver`, for the program's version, were already 
 
 The host depends on `ring` directly from 27 December 2026, for the phone page's random
 keys and their SHA-256 hashes, and turns on Tokio's `net`, `io-util` and `rt-multi-thread`
-features for its loopback listener. No new package entered the graph: both were already
-resolved.
+features for its listener. The same day it turned on Tokio's `process` feature, to ask
+Tailscale's program for this computer's name. No new package entered the graph: both were
+already resolved.
+
+`if-addrs` 0.16.0 was added on 27 December 2026 to list the computer's own network
+addresses with their connections' names, which the standard library cannot do and which
+needs unsafe code on every system. It brings no other new package: `libc` and
+`windows-sys` 0.61 were already resolved. It is MIT or BSD-3-Clause.
+
+`socket2` 0.6.7 was named the same day, for Windows only, to take the phone page's port
+exclusively, which neither the standard library nor Tokio can ask for. Tokio already
+brought `socket2` 0.6.5; the option is new in 0.6.7, which needs `libc` 0.2.192. No
+package entered the graph. It is MIT or Apache-2.0.
 
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the
@@ -109,6 +120,11 @@ React 19 is fixed by the specification. TypeScript must stay inside the installe
 [`vite.config.ts`](../vite.config.ts). The Babel route was rejected because
 `@rolldown/plugin-babel` 0.2.4's declarations failed with `skipLibCheck: false` against
 both evaluated Babel type stacks. It is not a dependency of this application.
+
+`qr` 0.7.2 was added on 27 December 2026 to draw the phone page's address as a QR code in
+Settings. It has no dependencies, runs no install script, and is MIT or Apache-2.0. The
+window draws the code itself, so the address is sent nowhere. The tests read the drawn
+code back with the package's own decoder, which no window loads.
 
 ## Prerelease exception: the Specta v2 release candidate
 

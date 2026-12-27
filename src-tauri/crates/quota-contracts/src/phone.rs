@@ -23,12 +23,15 @@ use quota_domain::tokens::TokenReading;
 pub struct PhonePageSettings {
     /// Whether the page is served. Off by default.
     pub enabled: bool,
-    /// The port it is served on, on this computer only.
+    /// The port it is served on.
     pub port: u16,
-    /// The addresses the phone opens; a request for any other is refused.
+    /// Whether it answers on every network this computer is on. A page an
+    /// earlier version set up answers on this computer alone until the person
+    /// allows more.
+    pub every_network: bool,
+    /// Addresses of the person's own, such as a proxy's. The computer's own
+    /// addresses need no setting.
     pub host_names: Vec<String>,
-    /// The Tailscale sign-in a visitor must also have, when one is set.
-    pub tailscale_login: Option<String>,
 }
 
 /// Whether the phone page is being served right now.
@@ -37,8 +40,6 @@ pub struct PhonePageSettings {
 pub enum PhonePageState {
     /// The page is off.
     Off,
-    /// The page is on, and waits for the address the phone will open.
-    NeedsAddress,
     /// The page is served.
     Serving,
     /// The page is on and could not be served.
@@ -66,12 +67,41 @@ pub struct PairedPhone {
 pub struct PhonePageStatus {
     /// The saved settings.
     pub settings: PhonePageSettings,
+    /// The only Tailscale sign-in the page admits, when an earlier version
+    /// saved one. Settings can remove it and never set it.
+    pub tailscale_login: Option<String>,
     /// Whether the page is being served.
     pub state: PhonePageState,
     /// When the code now waiting for a phone runs out, or `None` without one.
     pub pairing_expires_at: Option<DateTime<Utc>>,
     /// The paired phones, the first paired first.
     pub phones: Vec<PairedPhone>,
+}
+
+/// One address a phone could open the page at.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+pub struct PhoneAddress {
+    /// Which network it belongs to.
+    pub kind: PhoneAddressKind,
+    /// What this computer calls its connection to that network, such as
+    /// `Wi-Fi`, when it has a name for it.
+    pub connection: Option<String>,
+    /// The whole address, with its port.
+    pub url: String,
+}
+
+/// Where an address of the page comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum PhoneAddressKind {
+    /// This computer's address on a private network.
+    LocalNetwork,
+    /// The name Tailscale gives this computer.
+    TailscaleName,
+    /// The number Tailscale gives this computer.
+    TailscaleAddress,
+    /// One the person typed.
+    Own,
 }
 
 /// A one-time code for pairing one phone. It is shown once and never stored.

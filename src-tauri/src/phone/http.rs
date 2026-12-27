@@ -219,6 +219,11 @@ impl Response {
         }
     }
 
+    #[cfg(test)]
+    pub(super) const fn status(&self) -> u16 {
+        self.status
+    }
+
     /// A JSON answer naming why a request was refused.
     pub(super) fn refusal(status: u16, reason: &'static str) -> Self {
         let body = serde_json::json!({ "error": reason }).to_string();

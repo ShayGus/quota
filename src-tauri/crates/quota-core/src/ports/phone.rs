@@ -10,12 +10,17 @@ use super::RepositoryError;
 pub struct PhonePageConfig {
     /// Whether the page is served at all.
     pub enabled: bool,
-    /// The loopback port it is served on.
+    /// The port it is served on.
     pub port: u16,
-    /// The only `Host` names a request may carry, lowercase and without a port.
+    /// The addresses the person typed, lowercase: a name, with its port when it
+    /// is not the usual one, and `http://` in front when it is not HTTPS.
     pub host_names: Vec<String>,
-    /// The Tailscale sign-in every request must also carry, when one is set.
+    /// The Tailscale sign-in every request must also carry. Only a version
+    /// that could still set one left it here.
     pub tailscale_login: Option<String>,
+    /// Whether it is served on every network this computer is on, as the person
+    /// allowed. Otherwise only this computer reaches it.
+    pub every_network: bool,
 }
 
 /// One paired phone. It carries no key: only the store holds the key's hash.

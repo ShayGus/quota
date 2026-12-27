@@ -241,6 +241,12 @@ name: string } | null) => typedError<null, CommandError>(__TAURI_INVOKE("confirm
 	cancelPhonePairing: () => typedError<null, CommandError>(__TAURI_INVOKE("cancel_phone_pairing")),
 	/**  Removes one paired phone, so its next request is refused. */
 	removePhone: (phoneId: string) => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone", { phoneId })),
+	/**  Ends the Tailscale sign-in limit an earlier version saved. */
+	removePhoneLoginLimit: () => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone_login_limit")),
+	/**  Lists the addresses a phone could open the page at. */
+	phoneAddresses: () => typedError<PhoneAddress[], CommandError>(__TAURI_INVOKE("phone_addresses")),
+	/**  Whether the page answers at one of those addresses now. */
+	phoneAddressAnswers: (kind: PhoneAddressKind, url: string) => typedError<boolean, CommandError>(__TAURI_INVOKE("phone_address_answers", { kind, url })),
 	/**  Reads every token count kept, each with its scope, period and source. */
 	getTokenUsage: () => typedError<TokenUsage, CommandError>(__TAURI_INVOKE("get_token_usage")),
 	/**  Reads which logs are counted and which accounts have a token key. */
@@ -1219,6 +1225,30 @@ export type PhoneAccount = {
 	usage_page: string | null,
 };
 
+/**  One address a phone could open the page at. */
+export type PhoneAddress = {
+	/**  Which network it belongs to. */
+	kind: PhoneAddressKind,
+	/**
+	 *  What this computer calls its connection to that network, such as
+	 *  `Wi-Fi`, when it has a name for it.
+	 */
+	connection: string | null,
+	/**  The whole address, with its port. */
+	url: string,
+};
+
+/**  Where an address of the page comes from. */
+export type PhoneAddressKind = 
+/**  This computer's address on a private network. */
+"local_network" | 
+/**  The name Tailscale gives this computer. */
+"tailscale_name" | 
+/**  The number Tailscale gives this computer. */
+"tailscale_address" | 
+/**  One the person typed. */
+"own";
+
 /**  One provider account that holds several keys. */
 export type PhoneGroup = {
 	/**  An identity that means nothing outside this copy, such as `g1`. */
@@ -1280,20 +1310,25 @@ export type PhonePage = {
 export type PhonePageSettings = {
 	/**  Whether the page is served. Off by default. */
 	enabled: boolean,
-	/**  The port it is served on, on this computer only. */
+	/**  The port it is served on. */
 	port: number,
-	/**  The addresses the phone opens; a request for any other is refused. */
+	/**
+	 *  Whether it answers on every network this computer is on. A page an
+	 *  earlier version set up answers on this computer alone until the person
+	 *  allows more.
+	 */
+	every_network: boolean,
+	/**
+	 *  Addresses of the person's own, such as a proxy's. The computer's own
+	 *  addresses need no setting.
+	 */
 	host_names: string[],
-	/**  The Tailscale sign-in a visitor must also have, when one is set. */
-	tailscale_login: string | null,
 };
 
 /**  Whether the phone page is being served right now. */
 export type PhonePageState = 
 /**  The page is off. */
 { kind: "off" } | 
-/**  The page is on, and waits for the address the phone will open. */
-{ kind: "needs_address" } | 
 /**  The page is served. */
 { kind: "serving" } | 
 /**  The page is on and could not be served. */
@@ -1305,6 +1340,11 @@ reason: string };
 export type PhonePageStatus = {
 	/**  The saved settings. */
 	settings: PhonePageSettings,
+	/**
+	 *  The only Tailscale sign-in the page admits, when an earlier version
+	 *  saved one. Settings can remove it and never set it.
+	 */
+	tailscale_login: string | null,
 	/**  Whether the page is being served. */
 	state: PhonePageState,
 	/**  When the code now waiting for a phone runs out, or `None` without one. */

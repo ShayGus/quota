@@ -9,6 +9,7 @@ import type {
   AccountSnapshot,
   AppSnapshot,
   OverviewWindowState,
+  PhoneAddress,
   Preferences,
   ProviderCapabilities,
   ProviderId,
@@ -464,6 +465,17 @@ export function verifiedConnection(): ConnectionScript {
   };
 }
 
+/** A computer on a home network and on Tailscale. */
+export const PHONE_ADDRESSES = [
+  { kind: "local_network", connection: "Wi-Fi", url: "http://192.168.1.20:47823/" },
+  {
+    kind: "tailscale_name",
+    connection: null,
+    url: "http://my-computer.example.ts.net:47823/",
+  },
+  { kind: "tailscale_address", connection: null, url: "http://100.101.102.103:47823/" },
+] as const satisfies readonly PhoneAddress[];
+
 /** Builds a complete host configuration for one window. */
 export function scenario(
   window: WindowLabel,
@@ -476,6 +488,10 @@ export function scenario(
     readonly launchAtLogin?: boolean;
     readonly refuse?: FakeConfig["refuse"];
     readonly phonePage?: FakeConfig["phonePage"];
+    readonly phoneAddresses?: FakeConfig["phoneAddresses"];
+    readonly phoneSilentAt?: FakeConfig["phoneSilentAt"];
+    readonly phoneDownAfterSave?: FakeConfig["phoneDownAfterSave"];
+    readonly hold?: FakeConfig["hold"];
     readonly tokenReadings?: FakeConfig["tokenReadings"];
     readonly tokenSettings?: FakeConfig["tokenSettings"];
   } = {},
@@ -492,6 +508,12 @@ export function scenario(
     update: options.update ?? null,
     refuse: options.refuse ?? {},
     ...(options.phonePage === undefined ? {} : { phonePage: options.phonePage }),
+    phoneAddresses: options.phoneAddresses ?? [PHONE_ADDRESSES],
+    phoneSilentAt: options.phoneSilentAt ?? [],
+    ...(options.phoneDownAfterSave === undefined
+      ? {}
+      : { phoneDownAfterSave: options.phoneDownAfterSave }),
+    hold: options.hold ?? [],
     ...(options.tokenReadings === undefined
       ? {}
       : { tokenReadings: options.tokenReadings }),

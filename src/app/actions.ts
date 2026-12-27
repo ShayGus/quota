@@ -17,6 +17,7 @@ import {
   type ConnectionAttemptAccepted,
   type ConnectionAttemptId,
   type OverviewMode,
+  type PhoneAddress,
   type PhonePageSettings,
   type PhonePageStatus,
   type Preferences,
@@ -266,6 +267,11 @@ export const actions = {
     startPairing: () => reportAsync(commands.startPhonePairing()),
     cancelPairing: () => reportSettled(commands.cancelPhonePairing()),
     remove: (phoneId: string) => reportAsync(commands.removePhone(phoneId)),
+    removeLimit: () => reportAsync(commands.removePhoneLoginLimit()),
+    addresses: () => reportAsync(commands.phoneAddresses()),
+    /** Whether the page answers at one of those addresses now. */
+    answers: async ({ kind, url }: PhoneAddress) =>
+      (await reportAsync(commands.phoneAddressAnswers(kind, url))) === true,
   },
   /** Token counts, which logs are counted, and the keys some accounts need. */
   tokens: {

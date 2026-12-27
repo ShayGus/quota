@@ -49,10 +49,7 @@ export function PairForm({
       }}
     >
       <h2>Pair this phone</h2>
-      <p>
-        In Quota on your computer, open Settings, Phone, and choose Pair a phone. Then
-        type the code it shows.
-      </p>
+      <p>Type the code shown beside the QR code in Quota.</p>
       <label className="field-label" htmlFor={id}>
         Code
       </label>

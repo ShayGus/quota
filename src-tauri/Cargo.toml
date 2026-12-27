@@ -24,6 +24,12 @@ name = "quota_e2e"
 path = "examples/quota_e2e.rs"
 required-features = ["sample-data"]
 
+# Stands in for the Tailscale program in the real-app suite.
+[[example]]
+name = "tailscale_stand_in"
+path = "examples/tailscale_stand_in.rs"
+required-features = ["sample-data"]
+
 [build-dependencies]
 tauri-build = { workspace = true }
 
@@ -53,6 +59,7 @@ quota-domain = { workspace = true }
 quota-persistence = { workspace = true, features = ["tauri-plugins"] }
 quota-providers = { workspace = true }
 chrono = { workspace = true }
+if-addrs = "0.16.0"
 serde = { workspace = true }
 semver = { workspace = true }
 serde_json = { workspace = true }
@@ -73,11 +80,14 @@ tauri-plugin-window-state = { workspace = true }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 thiserror = { workspace = true }
 ring = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["io-util", "net", "process", "rt-multi-thread"] }
 tracing = { workspace = true }
 tracing-subscriber = { version = "0.3.20", features = ["env-filter", "fmt"] }
 tungstenite = { workspace = true }
 uuid = { workspace = true }
+
+[target."cfg(windows)".dependencies]
+socket2 = { version = "0.6.7", features = ["all"] }
 
 [dev-dependencies]
 tauri = { workspace = true, features = ["test"] }

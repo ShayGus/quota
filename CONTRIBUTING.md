@@ -103,20 +103,20 @@ From the repository root:
 ```bash
 bun run typecheck && bun run lint && bun run format:check && bun run test && bun run check:release:renderer
 bun run test:ui                        # interface tests, see section 9
-bun run build:e2e && xvfb-run -a bun run test:e2e   # Linux real-app tests, see section 10
-bun run build:e2e && bun run test:e2e               # Windows real-app tests, see section 10
+bun run build:e2e && bun run test:e2e   # real-app tests, see section 10
 ```
 
-CI runs the relevant commands for each operating system. Linux uses `xvfb-run` for the
-real-app suite. Windows runs that suite directly.
+CI runs the relevant commands for each operating system. On Linux, `test:e2e` starts a
+virtual display with `xvfb-run`. Windows runs that suite directly.
 
 `bun run check` runs every command above except the real-app suites, in that order, and
-stops at the first failure. A pre-push hook runs it before each push, so a push that would
-fail CI's Rust, Windows adapter, Frontend or Interface jobs stops on your machine instead.
-`bun install` turns the hook on: its `prepare` script points `core.hooksPath` at
-`.githooks`. `git push --no-verify` skips the checks once. The real-app suites are left to
-CI, because they need the debug applications built and a WebDriver for the system's
-webview (section 10).
+stops at the first failure. On Linux it also runs the phone page tests that open a port on
+every network, which `cargo test` leaves out, on made-up networks (section 10). A pre-push
+hook runs it before each push, so a push that would fail CI's Rust, Windows adapter,
+Frontend or Interface jobs stops on your machine instead. `bun install` turns the hook on:
+its `prepare` script points `core.hooksPath` at `.githooks`. `git push --no-verify` skips
+the checks once. The real-app suites are left to CI, because they need the debug
+applications built and a WebDriver for the system's webview (section 10).
 
 The frontend and Rust commands run on Windows and Linux. They are meant to run unchanged
 on macOS (see [Platforms](docs/platforms.md)). On Windows, stop a running development app
@@ -416,13 +416,23 @@ leaving no process or lock behind; using the development identity without creati
 production identity; and adding an account against a fake provider; and a development or
 test build never checking for updates, using a fake update server that offers a far newer
 version and asserting it receives no request.
-[`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings and
-asks its port as a phone would: pairing, hidden names, a restart and a removed phone.
-[`tests/e2e/tokens.e2e.ts`](tests/e2e/tokens.e2e.ts) turns log reading on, lists a folder
-with a stand-in log, and finds its tokens on the overview and none of its text on disk. On
-Windows, the settings journey ends its WebDriver session before restarting. Windows runs
-the journeys that WebDriver can drive. It marks the tray-menu quit journey as skipped
-because the native Windows tray menu is outside the WebDriver interface.
+[`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings,
+picks an address, reads the QR code out of a picture of the window, and asks that address
+as a phone would: pairing, hidden names, a restart and a removed phone. It also covers a
+page that version 0.1.13 set up, with and without a sign-in limit, and a typed address.
+Tailscale is always a stand-in there
+([`tailscale_stand_in.rs`](src-tauri/examples/tailscale_stand_in.rs), which
+`bun run build:e2e` builds too). The page answers on every network, so these journeys
+never run on yours. On Linux, `bun run test:e2e` runs the suite on two made-up networks
+with no way out ([`tools/made-up-networks.sh`](tools/made-up-networks.sh)). Where the
+system forbids those, and on Windows, the phone journeys are skipped, unless
+`QUOTA_TEST_NETWORKS=disposable` says that nothing else uses the computer's networks, as
+the Windows CI job does. [`tests/e2e/tokens.e2e.ts`](tests/e2e/tokens.e2e.ts) turns log
+reading on, lists a folder with a stand-in log, and finds its tokens on the overview and
+none of its text on disk. On Windows, the settings journey ends its WebDriver session
+before restarting. Windows runs the journeys that WebDriver can drive. It marks the
+tray-menu quit journey as skipped because the native Windows tray menu is outside the
+WebDriver interface.
 
 The Windows job also runs the host's library tests and
 [`browser_launch.rs`](src-tauri/tests/browser_launch.rs) before the real-app journeys. The
@@ -462,7 +472,7 @@ To run it locally on Linux you need a display, `dbus-daemon`, `busctl`, `tauri-d
 sudo apt install xvfb webkit2gtk-driver      # the package is webkitgtk-webdriver on newer Ubuntu
 cargo install tauri-driver --version 2.1.0 --locked
 bun run build:e2e                            # builds both binaries
-xvfb-run -a bun run test:e2e
+bun run test:e2e
 ```
 
 On Windows, install a WebDriver for the installed WebView2 runtime, then run:

@@ -90,7 +90,7 @@ description = "Write a redacted diagnostics export in the host-owned diagnostics
 description = "Read whether the phone page is served and which phones are paired."
 
 [allow-save-phone-page]
-description = "Turn the phone page on or off, and set the addresses it answers."
+description = "Turn the phone page on or off, and set its port and the addresses of the person's own."
 
 [allow-start-phone-pairing]
 description = "Show a one-time code that pairs one phone."
@@ -100,6 +100,15 @@ description = "Withdraw the pairing code still waiting for a phone."
 
 [allow-remove-phone]
 description = "Remove one paired phone."
+
+[allow-remove-phone-login-limit]
+description = "End the Tailscale sign-in limit an earlier version saved."
+
+[allow-phone-addresses]
+description = "Read the addresses a phone could open the page at."
+
+[allow-phone-address-answers]
+description = "Check that the phone page answers at one of those addresses."
 
 [allow-get-token-usage]
 description = "Read the token counts kept on this computer."
