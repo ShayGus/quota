@@ -44,6 +44,14 @@ async fn settings_and_phones_survive_a_restart() {
         let pool = migrated(&directory).await;
         let page = SqlitePhonePageAdapter::new(SqliteRepositories::new(pool.clone()));
         assert_eq!(page.load_config().await.unwrap(), None);
+        let first = PhonePageConfig {
+            enabled: false,
+            port: 47_824,
+            host_names: Vec::new(),
+            tailscale_login: None,
+            tailscale_address: None,
+        };
+        page.save_config(&first).await.unwrap();
         page.save_config(&config).await.unwrap();
         page.add_phone(&iphone(), "hash-1").await.unwrap();
         page.mark_seen("phone-1", at(5)).await.unwrap();

@@ -155,15 +155,17 @@ async fn an_entry_that_could_not_be_removed_is_removed_at_the_next_start() {
 
 #[tokio::test]
 async fn a_first_setup_moves_off_a_taken_port_and_a_later_one_does_not() {
-    // Whoever holds the usual port, this test or a Quota on this computer.
+    // A Quota on this computer may hold the usual port instead, and may leave
+    // it at any moment. Only a port this test holds is sure to be taken.
     let held = TcpListener::bind(("127.0.0.1", 47_823)).await;
+    let usual = if held.is_ok() { 47_824 } else { 47_823 };
     let computer = Computer::new().await;
     let mut settings = computer.settings().await;
     settings.enabled = true;
     computer.page.service.save(settings).await.unwrap();
     computer.ready().await;
     let moved = computer.settings().await.port;
-    assert!((47_824..=47_833).contains(&moved), "{moved}");
+    assert!((usual..=47_833).contains(&moved), "{moved}");
     drop(held);
 
     let taken = TcpListener::bind("127.0.0.1:0").await.unwrap();
