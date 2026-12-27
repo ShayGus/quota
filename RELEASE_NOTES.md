@@ -9,6 +9,10 @@ for its version.
 
 ## 0.1.14
 
+- Set up the phone page by choosing a private network address, scanning its QR code in
+  Quota, and entering the one-time code. Existing Tailscale setups keep working.
+- See token counts separately from account limits. Quota can collect usage from supported
+  coding tools and providers, then show recent token use in the app and on a paired phone.
 - The compact widget is easier to read. It shows at most two limits on a line and keeps
   each model group's limits together, so account names have more room.
 - A limit for one model now says which period it covers, such as H Gemini for its 5-hour
