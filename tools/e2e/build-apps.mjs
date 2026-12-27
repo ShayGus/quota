@@ -1,7 +1,7 @@
-// Builds the two debug applications the real-app suite drives, and copies them
-// to `src-tauri/target/e2e/`.
+// Builds the two debug applications the real-app suite drives and its stand-in
+// for Tailscale's program, and copies them to `src-tauri/target/e2e/`.
 //
-// Both are debug builds (so they run under the Quota Dev identity) with the
+// Both applications are debug builds (so they run under the Quota Dev identity) with the
 // renderer embedded.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
@@ -9,7 +9,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 const OUT = "src-tauri/target/e2e";
 const EXE = process.platform === "win32" ? ".exe" : "";
 const BUILT = `src-tauri/target/debug/quota${EXE}`;
-const LAUNCHER = `src-tauri/target/debug/examples/quota_e2e${EXE}`;
+const EXAMPLES = "src-tauri/target/debug/examples";
 
 function run(command, args) {
   const result = spawnSync(command, args, { stdio: "inherit" });
@@ -32,7 +32,10 @@ run("cargo", [
   "src-tauri/Cargo.toml",
   "--example",
   "quota_e2e",
+  "--example",
+  "tailscale_stand_in",
   "--features",
   "sample-data,custom-protocol",
 ]);
-copyFileSync(LAUNCHER, `${OUT}/quota-sample${EXE}`);
+copyFileSync(`${EXAMPLES}/quota_e2e${EXE}`, `${OUT}/quota-sample${EXE}`);
+copyFileSync(`${EXAMPLES}/tailscale_stand_in${EXE}`, `${OUT}/tailscale-stand-in${EXE}`);

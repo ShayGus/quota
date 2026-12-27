@@ -42,7 +42,7 @@ const IMAGES = [
   ["settings-notifications.png", "settings-notifications.png"],
   ["tokens-used.png", "tokens.png"],
   ["settings-tokens.png", "settings-tokens-logs.png"],
-  ["settings-phone.png", "settings-phone-paired.png"],
+  ["settings-phone.png", "settings-phone-code.png"],
   ["phone-page.png", "phone-page.png"],
   ["settings-privacy.png", "settings-privacy.png"],
   ["settings-diagnostics.png", "settings-diagnostics.png"],

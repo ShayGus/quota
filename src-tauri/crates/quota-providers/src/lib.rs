@@ -66,6 +66,7 @@ pub(crate) mod zai;
 #[cfg(feature = "test-fixtures")]
 pub mod fixture;
 
+pub use http::install_crypto_provider;
 pub use offline::{OfflineReading, decode_offline};
 pub use registry::ProviderRegistry;
 

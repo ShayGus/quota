@@ -72,6 +72,9 @@ function settingsActions(): { actions: SettingsActions; saved: Preferences[] } {
         startPairing: vi.fn(() => Promise.resolve(null)),
         cancelPairing: vi.fn(() => Promise.resolve(true)),
         remove: vi.fn(() => Promise.resolve(null)),
+        removeLimit: vi.fn(() => Promise.resolve(null)),
+        openTailscale: vi.fn(() => Promise.resolve(true)),
+        copyCommand: vi.fn(() => Promise.resolve(true)),
       },
       exportDiagnostics: vi.fn(() =>
         Promise.resolve("/data/diagnostics/quota-diagnostics-settings.json"),

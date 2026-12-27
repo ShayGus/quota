@@ -489,34 +489,134 @@
   gap: 8px;
 }
 
-/* The phone page: where the phone finds it, the pairing code, and Remove. */
-.phone-form {
-  padding-bottom: 16px;
+/* The phone page: the QR code beside its one-time code, or what is missing in
+   its place, then the paired phones and the closed section for other networks. */
+.phone-checking,
+.phone-notice {
+  padding: 18px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
 }
 
-.phone-form input {
+.phone-idle {
+  padding-top: 16px;
+}
+
+.phone-notice {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+
+.phone-notice strong,
+.phone-steps strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.phone-notice p {
+  max-width: 400px;
+}
+
+.phone-notice code {
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.phone-pair {
+  display: grid;
+  grid-template-columns: 186px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  padding: 20px 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Its white margin is part of the code, in the dark theme too. */
+.phone-qr {
+  display: block;
+  width: 186px;
+  height: 186px;
+  border-radius: 8px;
+  forced-color-adjust: none;
+}
+
+.phone-address {
+  margin-top: 7px;
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.phone-steps {
+  display: grid;
+  gap: 18px;
+}
+
+.phone-steps output {
+  display: block;
+  font-size: 32px;
+  line-height: 1.3;
+  font-weight: 650;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+@media (max-width: 520px) {
+  .phone-pair {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .phone-pair > div:first-child {
+    justify-self: center;
+  }
+}
+
+.phone-other {
+  padding-top: 14px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.phone-other summary {
+  width: max-content;
+  cursor: pointer;
+}
+
+.phone-other > p {
+  margin-top: 6px;
+}
+
+.phone-other .field-label {
+  color: var(--text);
+}
+
+.phone-other input {
   width: 100%;
   max-width: 380px;
 }
 
-.phone-form .button {
-  margin-top: 16px;
-}
-
-.phone-port {
-  margin-top: 14px;
-  font-size: 11px;
-}
-
-.phone-port summary {
-  width: max-content;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.phone-port input {
+.phone-other input.phone-port {
   width: 110px;
-  margin-top: 8px;
+}
+
+.phone-other .button {
+  display: block;
+  margin-top: 16px;
 }
 
 .phone-problem {
@@ -529,29 +629,6 @@
   margin-top: 22px;
   font-size: 14px;
   font-weight: 600;
-}
-
-.phone-code {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 14px 0 18px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.phone-code strong {
-  color: var(--text);
-  overflow-wrap: anywhere;
-}
-
-.phone-code output {
-  font-size: 34px;
-  font-weight: 650;
-  letter-spacing: 2px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text);
 }
 
 /* The token settings: a folder's tool, its whole path, and one button. */

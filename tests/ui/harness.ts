@@ -39,6 +39,8 @@ export interface Host {
   finishUpdate: () => Promise<void>;
   /** A phone uses the pairing code on screen. */
   redeemPhoneCode: () => Promise<void>;
+  /** Lets a held address check end. */
+  finishPhoneCheck: () => Promise<void>;
   /** The faked host's current snapshot and preferences. */
   hostState: () => Promise<{
     snapshot: FakeConfig["snapshot"];
@@ -147,6 +149,8 @@ export const test = base.extend<Fixtures>({
         finishUpdate: () => target.evaluate(() => window.__quotaFake?.finishUpdate()),
         redeemPhoneCode: () =>
           target.evaluate(() => window.__quotaFake?.redeemPhoneCode()),
+        finishPhoneCheck: () =>
+          target.evaluate(() => window.__quotaFake?.finishPhoneCheck()),
         hostState: () =>
           target.evaluate(() => {
             const state = window.__quotaFake?.state();

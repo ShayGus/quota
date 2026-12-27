@@ -235,12 +235,24 @@ name: string } | null) => typedError<null, CommandError>(__TAURI_INVOKE("confirm
 	getPhonePage: () => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("get_phone_page")),
 	/**  Saves the phone page's settings and starts, moves, or stops it to match. */
 	savePhonePage: (settings: PhonePageSettings) => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("save_phone_page", { settings })),
-	/**  Issues a one-time code that pairs one phone. */
-	startPhonePairing: () => typedError<PhonePairingCode, CommandError>(__TAURI_INVOKE("start_phone_pairing")),
+	/**
+	 *  Makes sure a phone can open the page, then issues a one-time code that pairs
+	 *  one.
+	 */
+	startPhonePairing: () => typedError<PhonePairing, CommandError>(__TAURI_INVOKE("start_phone_pairing")),
 	/**  Withdraws the code still waiting for a phone. */
 	cancelPhonePairing: () => typedError<null, CommandError>(__TAURI_INVOKE("cancel_phone_pairing")),
 	/**  Removes one paired phone, so its next request is refused. */
 	removePhone: (phoneId: string) => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone", { phoneId })),
+	/**  Ends the Tailscale sign-in limit an earlier version saved. */
+	removePhoneLoginLimit: () => typedError<PhonePageStatus, CommandError>(__TAURI_INVOKE("remove_phone_login_limit")),
+	/**
+	 *  Opens one of Tailscale's own pages in the browser. The renderer names the
+	 *  page; the address is fixed here.
+	 */
+	openTailscalePage: (page: TailscalePage) => typedError<null, CommandError>(__TAURI_INVOKE("open_tailscale_page", { page })),
+	/**  Copies the command that lets Quota set up Tailscale on Linux. */
+	copyTailscaleCommand: () => typedError<null, CommandError>(__TAURI_INVOKE("copy_tailscale_command")),
 	/**  Reads every token count kept, each with its scope, period and source. */
 	getTokenUsage: () => typedError<TokenUsage, CommandError>(__TAURI_INVOKE("get_token_usage")),
 	/**  Reads which logs are counted and which accounts have a token key. */
@@ -1282,17 +1294,18 @@ export type PhonePageSettings = {
 	enabled: boolean,
 	/**  The port it is served on, on this computer only. */
 	port: number,
-	/**  The addresses the phone opens; a request for any other is refused. */
+	/**
+	 *  The addresses of a private network of the person's own. Empty to use
+	 *  Tailscale, which gives the address itself.
+	 */
 	host_names: string[],
-	/**  The Tailscale sign-in a visitor must also have, when one is set. */
-	tailscale_login: string | null,
 };
 
 /**  Whether the phone page is being served right now. */
 export type PhonePageState = 
 /**  The page is off. */
 { kind: "off" } | 
-/**  The page is on, and waits for the address the phone will open. */
+/**  The page is on, and has no address a phone could open yet. */
 { kind: "needs_address" } | 
 /**  The page is served. */
 { kind: "serving" } | 
@@ -1305,6 +1318,11 @@ reason: string };
 export type PhonePageStatus = {
 	/**  The saved settings. */
 	settings: PhonePageSettings,
+	/**
+	 *  The only Tailscale sign-in the page admits, when an earlier version
+	 *  saved one. Settings can remove it and never set it.
+	 */
+	tailscale_login: string | null,
 	/**  Whether the page is being served. */
 	state: PhonePageState,
 	/**  When the code now waiting for a phone runs out, or `None` without one. */
@@ -1313,13 +1331,42 @@ export type PhonePageStatus = {
 	phones: PairedPhone[],
 };
 
-/**  A one-time code for pairing one phone. It is shown once and never stored. */
+/**  How the attempt to pair a phone ended. */
+export type PhonePairing = 
+/**  The page answers at its address, and a code waits for the phone. */
+{ kind: "ready"; value: PhonePairingCode } | 
+/**  A phone could not open the page yet. */
+{ kind: "not_ready"; value: PhoneProblem } | 
+/**  The settings changed while the address was being checked. */
+{ kind: "withdrawn" };
+
+/**
+ *  What pairs one phone: where it goes, and the one-time code to type there.
+ *  The code is shown once and never stored.
+ */
 export type PhonePairingCode = {
+	/**  The whole address to open. It never carries the code. */
+	address: string,
 	/**  The digits to type on the phone. */
 	code: string,
 	/**  When it stops working. */
 	expires_at: string,
 };
+
+/**  What stops a phone from opening the page. */
+export type PhoneProblem = 
+/**  Tailscale is not installed on this computer. */
+{ kind: "tailscale_missing" } | 
+/**  Tailscale is not running, or not signed in. */
+{ kind: "tailscale_disconnected" } | 
+/**  The person's Tailscale network does not hand out certificates yet. */
+{ kind: "https_off" } | 
+/**  Tailscale takes such changes from an administrator only. */
+{ kind: "not_permitted" } | 
+/**  There is no address Quota may use. */
+{ kind: "no_address"; 
+/**  Why, in one sentence. */
+reason: string };
 
 /**  One limit. */
 export type PhoneWindow = {
@@ -1782,6 +1829,13 @@ export type SourceKind =
 "local_capture" | 
 /**  Entered by the user. */
 "manual";
+
+/**  A page of Tailscale's own that the phone settings can open. */
+export type TailscalePage = 
+/**  Where Tailscale is downloaded. */
+"download" | 
+/**  Where a network's HTTPS is turned on. */
+"https_settings";
 
 /**  The colour scheme. */
 export type Theme = 

@@ -25,10 +25,9 @@ pub struct PhonePageSettings {
     pub enabled: bool,
     /// The port it is served on, on this computer only.
     pub port: u16,
-    /// The addresses the phone opens; a request for any other is refused.
+    /// The addresses of a private network of the person's own. Empty to use
+    /// Tailscale, which gives the address itself.
     pub host_names: Vec<String>,
-    /// The Tailscale sign-in a visitor must also have, when one is set.
-    pub tailscale_login: Option<String>,
 }
 
 /// Whether the phone page is being served right now.
@@ -37,7 +36,7 @@ pub struct PhonePageSettings {
 pub enum PhonePageState {
     /// The page is off.
     Off,
-    /// The page is on, and waits for the address the phone will open.
+    /// The page is on, and has no address a phone could open yet.
     NeedsAddress,
     /// The page is served.
     Serving,
@@ -66,6 +65,9 @@ pub struct PairedPhone {
 pub struct PhonePageStatus {
     /// The saved settings.
     pub settings: PhonePageSettings,
+    /// The only Tailscale sign-in the page admits, when an earlier version
+    /// saved one. Settings can remove it and never set it.
+    pub tailscale_login: Option<String>,
     /// Whether the page is being served.
     pub state: PhonePageState,
     /// When the code now waiting for a phone runs out, or `None` without one.
@@ -74,9 +76,12 @@ pub struct PhonePageStatus {
     pub phones: Vec<PairedPhone>,
 }
 
-/// A one-time code for pairing one phone. It is shown once and never stored.
+/// What pairs one phone: where it goes, and the one-time code to type there.
+/// The code is shown once and never stored.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct PhonePairingCode {
+    /// The whole address to open. It never carries the code.
+    pub address: String,
     /// The digits to type on the phone.
     pub code: String,
     /// When it stops working.
@@ -86,10 +91,52 @@ pub struct PhonePairingCode {
 impl std::fmt::Debug for PhonePairingCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PhonePairingCode")
+            .field("address", &"<redacted>")
             .field("code", &"<redacted>")
             .field("expires_at", &self.expires_at)
             .finish()
     }
+}
+
+/// How the attempt to pair a phone ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case", tag = "kind", content = "value")]
+pub enum PhonePairing {
+    /// The page answers at its address, and a code waits for the phone.
+    Ready(PhonePairingCode),
+    /// A phone could not open the page yet.
+    NotReady(PhoneProblem),
+    /// The settings changed while the address was being checked.
+    Withdrawn,
+}
+
+/// What stops a phone from opening the page.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum PhoneProblem {
+    /// Tailscale is not installed on this computer.
+    TailscaleMissing,
+    /// Tailscale is not running, or not signed in.
+    TailscaleDisconnected,
+    /// The person's Tailscale network does not hand out certificates yet.
+    HttpsOff,
+    /// Tailscale takes such changes from an administrator only.
+    NotPermitted,
+    /// There is no address Quota may use.
+    NoAddress {
+        /// Why, in one sentence.
+        reason: String,
+    },
+}
+
+/// A page of Tailscale's own that the phone settings can open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum TailscalePage {
+    /// Where Tailscale is downloaded.
+    Download,
+    /// Where a network's HTTPS is turned on.
+    HttpsSettings,
 }
 
 /// The whole copy one phone receives.

@@ -91,6 +91,11 @@ keys and their SHA-256 hashes, and turns on Tokio's `net`, `io-util` and `rt-mul
 features for its loopback listener. No new package entered the graph: both were already
 resolved.
 
+The host depends on the workspace's `reqwest` directly from 27 December 2026, to open the
+phone page's own address before it is shown, and turns on Tokio's `process` feature to run
+Tailscale's program. No new package entered the graph. It uses the rustls provider
+`quota-providers` installs, so the certificate is checked against the same roots.
+
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the
 crate version.
@@ -109,6 +114,11 @@ React 19 is fixed by the specification. TypeScript must stay inside the installe
 [`vite.config.ts`](../vite.config.ts). The Babel route was rejected because
 `@rolldown/plugin-babel` 0.2.4's declarations failed with `skipLibCheck: false` against
 both evaluated Babel type stacks. It is not a dependency of this application.
+
+`qr` 0.7.2 was added on 27 December 2026 to draw the phone page's address as a QR code in
+Settings. It has no dependencies, runs no install script, and is MIT or Apache-2.0. The
+window draws the code itself, so the address is sent nowhere. The tests read the drawn
+code back with the package's own decoder, which no window loads.
 
 ## Prerelease exception: the Specta v2 release candidate
 

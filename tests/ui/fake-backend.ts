@@ -30,6 +30,8 @@ import type {
   MonitoringState,
   PhonePageSettings,
   PhonePageStatus,
+  PhonePairing,
+  PhoneProblem,
   OverviewWindowState,
   Preferences,
   RegisteredProvider,
@@ -79,6 +81,13 @@ export interface FakeConfig {
   readonly launchAtLogin: boolean;
   /** The phone page's status; never set up unless a test says otherwise. */
   readonly phonePage?: PhonePageStatus;
+  /**
+   * What keeps a phone from the page, one for each attempt to pair. Once they
+   * are used up, the address works.
+   */
+  readonly phoneProblems?: readonly PhoneProblem[];
+  /** Leaves the address check waiting until `finishPhoneCheck`. */
+  readonly holdPhoneCheck?: boolean;
   /** Every token count kept; none unless a test says otherwise. */
   readonly tokenReadings?: readonly TokenReading[];
   /** The token settings; no log is read unless a test says otherwise. */
@@ -106,6 +115,8 @@ export interface FakeHandle {
   state: () => { snapshot: AppSnapshot; preferences: Preferences };
   /** A phone uses the code on screen, as the host's page would record it. */
   redeemPhoneCode: () => void;
+  /** Lets a held address check end. */
+  finishPhoneCheck: () => void;
   /** Lets a started install end, the way the script says it ends. */
   finishUpdate: () => void;
 }
@@ -193,13 +204,15 @@ export function installFakeBackend(config: FakeConfig): void {
         enabled: false,
         port: 47_823,
         host_names: [],
-        tailscale_login: null,
       },
+      tailscale_login: null,
       state: { kind: "off" },
       pairing_expires_at: null,
       phones: [],
     },
   );
+  const phoneProblems = [...(config.phoneProblems ?? [])];
+  let finishPhoneCheck = (): void => undefined;
   let tokenSettings: TokenSettings = structuredClone(
     config.tokenSettings ?? {
       logs_enabled: false,
@@ -307,6 +320,28 @@ export function installFakeBackend(config: FakeConfig): void {
   };
 
   // The three host commands a settings write may also reach through a plugin.
+  const pairPhone = (): PhonePairing => {
+    const problem = phoneProblems.shift();
+    if (problem !== undefined) {
+      return { kind: "not_ready", value: problem };
+    }
+    const expiresAt = new Date(Date.now() + 600_000).toISOString();
+    phonePage = {
+      ...phonePage,
+      state: { kind: "serving" },
+      pairing_expires_at: expiresAt,
+    };
+    const address = phonePage.settings.host_names[0] ?? "my-computer.example.ts.net";
+    return {
+      kind: "ready",
+      value: {
+        address: `https://${address}/`,
+        code: "40718256",
+        expires_at: expiresAt,
+      },
+    };
+  };
+
   const handle = (command: string, args: Args): unknown => {
     calls.push({ command, args });
     const refusal = config.refuse[command];
@@ -521,7 +556,7 @@ export function installFakeBackend(config: FakeConfig): void {
         return phonePage;
       case "save_phone_page": {
         const typed = args?.settings as PhonePageSettings;
-        // The host keeps an address's name alone.
+        // The host keeps an address's name and port.
         const settings = {
           ...typed,
           host_names: typed.host_names.map((name) =>
@@ -541,12 +576,23 @@ export function installFakeBackend(config: FakeConfig): void {
         return phonePage;
       }
       case "start_phone_pairing": {
-        const expiresAt = new Date(Date.now() + 600_000).toISOString();
-        phonePage = { ...phonePage, pairing_expires_at: expiresAt };
-        return { code: "40718256", expires_at: expiresAt };
+        if (config.holdPhoneCheck === true) {
+          return new Promise((resolve) => {
+            finishPhoneCheck = () => {
+              resolve(pairPhone());
+            };
+          });
+        }
+        return pairPhone();
       }
       case "cancel_phone_pairing":
         phonePage = { ...phonePage, pairing_expires_at: null };
+        return null;
+      case "remove_phone_login_limit":
+        phonePage = { ...phonePage, tailscale_login: null };
+        return phonePage;
+      case "open_tailscale_page":
+      case "copy_tailscale_command":
         return null;
       case "remove_phone":
         phonePage = {
@@ -723,6 +769,9 @@ export function installFakeBackend(config: FakeConfig): void {
     emit,
     state: () => ({ snapshot, preferences }),
     redeemPhoneCode,
+    finishPhoneCheck: () => {
+      finishPhoneCheck();
+    },
     finishUpdate,
   };
 }

@@ -38,6 +38,7 @@ async fn settings_and_phones_survive_a_restart() {
         port: 47_823,
         host_names: vec!["quota.example.ts.net".to_owned()],
         tailscale_login: Some("person@example.test".to_owned()),
+        tailscale_address: Some("quota.example.ts.net:8443".to_owned()),
     };
     {
         let pool = migrated(&directory).await;

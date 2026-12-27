@@ -227,8 +227,9 @@ pub(crate) async fn send(
     })
 }
 
-/// Installs the crypto provider before a client of another shape is built.
-pub(crate) fn install_crypto_provider() {
+/// Installs the crypto provider before a client of another shape is built, here
+/// or in the host.
+pub fn install_crypto_provider() {
     LazyLock::force(&CRYPTO_PROVIDER);
 }
 

@@ -172,13 +172,37 @@ provider's minimum interval or backoff, or the computer was offline or asleep.
 
 ## The phone page
 
-**"Quota does not answer at this address."** The address your phone opened is not the one
-in **Settings → Phone → Address your phone opens**. Enter it there as the browser shows
-it.
+**"Quota needs Tailscale to reach your phone."** Quota did not find Tailscale on this
+computer. Install it, sign in, and choose **Try again**.
 
-**"Quota shows this page to another Tailscale sign-in."** **Only this Tailscale sign-in**
-does not match the account your phone is signed in to Tailscale with. Correct it, or clear
-the field.
+**"Tailscale is not connected on this computer."** Open Tailscale, sign in or connect, and
+choose **Try again**.
+
+**"Your Tailscale network needs HTTPS turned on."** **Open Tailscale's settings** opens
+the page where you turn on MagicDNS and HTTPS certificates. You do this once for the whole
+network.
+
+**"Tailscale does not let Quota set this up."** On Linux, Tailscale takes changes only
+from an administrator until you allow your own account. Run the command shown there once,
+then choose **Try again**.
+
+**"Quota could not get a private address."** The reason is given below it:
+
+- _Public through Tailscale Funnel_: something published this computer's address on the
+  internet. `tailscale funnel status` lists what. Turn that entry off, then try again.
+- _Other programs already use ports 443 and 8443_: `tailscale serve status` lists them.
+  Free one of the two; Quota does not replace them.
+- _Does not answer yet_: a new address can take a few minutes to get its certificate. Try
+  again then.
+
+**"Quota does not answer at this address."** The address your phone opened is not the one
+Quota gave. Choose **Pair a phone** and scan the new QR code. On another private network,
+enter the address in **Settings → Phone → Use another private network** as the browser
+shows it.
+
+**"Quota shows this page to another Tailscale sign-in."** An earlier version saved a limit
+to one sign-in, and your phone uses another. **Remove limit** in **Settings → Phone** ends
+it.
 
 **The code does not work.** A code works once, for ten minutes, and stops after five wrong
 tries. Saving a change in **Settings → Phone** ends it too. Choose **Pair a phone** for a
@@ -190,8 +214,9 @@ the browser clears cookies. Open the `https://` address, outside a private windo
 **"Your computer is not answering."** The computer is off or asleep, Quota is not running,
 or the phone is not on your private network. The page is the last one the phone received.
 
-**"Another program is using port 47823."** Choose another number under **Port** in
-**Settings → Phone**, then run `tailscale serve --bg` again with that number.
+**"Another program is using port 47823."** The number is the port the page had. Choose
+another under **Settings → Phone → Use another private network**. Quota moves its
+Tailscale entry to it.
 
 ## The app
 

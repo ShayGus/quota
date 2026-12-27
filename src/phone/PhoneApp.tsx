@@ -37,7 +37,7 @@ export function PhoneApp(): JSX.Element {
         ) : answer.kind === "refused" ? (
           <Message
             title="Quota does not show this page to you"
-            text="It answers one address and one Tailscale sign-in, both set in Quota on the computer, under Settings, Phone."
+            text="It answers one address and one Tailscale sign-in, both shown in Quota on the computer, under Settings, Phone."
           />
         ) : (
           <Message

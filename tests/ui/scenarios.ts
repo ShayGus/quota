@@ -476,6 +476,8 @@ export function scenario(
     readonly launchAtLogin?: boolean;
     readonly refuse?: FakeConfig["refuse"];
     readonly phonePage?: FakeConfig["phonePage"];
+    readonly phoneProblems?: FakeConfig["phoneProblems"];
+    readonly holdPhoneCheck?: boolean;
     readonly tokenReadings?: FakeConfig["tokenReadings"];
     readonly tokenSettings?: FakeConfig["tokenSettings"];
   } = {},
@@ -492,6 +494,8 @@ export function scenario(
     update: options.update ?? null,
     refuse: options.refuse ?? {},
     ...(options.phonePage === undefined ? {} : { phonePage: options.phonePage }),
+    phoneProblems: options.phoneProblems ?? [],
+    holdPhoneCheck: options.holdPhoneCheck ?? false,
     ...(options.tokenReadings === undefined
       ? {}
       : { tokenReadings: options.tokenReadings }),

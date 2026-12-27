@@ -120,15 +120,36 @@ release side is described in [Releasing](RELEASING.md).
 to a phone's browser. It is off by default, and nothing listens while it is off.
 
 Quota owns the lock, not the transport. The listener binds `127.0.0.1`, a constant no
-setting widens, and speaks plain HTTP. Something else on the computer, such as Tailscale
-Serve, carries it to the phone over HTTPS. The [user guide](user-guide.md#on-your-phone)
-says how to set that up.
+setting widens, and speaks plain HTTP. Something else on the computer carries it to the
+phone over HTTPS: Tailscale Serve, which Quota sets up itself, or a proxy the person runs.
+
+- `setup` goes from a page that is on to a code beside an address that works. It runs when
+  the page is turned on and at every **Pair a phone**, so a page an earlier version left
+  on gets its address too. No code exists until the address has answered. One lock keeps
+  two setups from interleaving, and a save made meanwhile ends the one it overtook.
+- `tailscale` runs Tailscale's own program, never through a shell, with four fixed calls:
+  its status without the other computers, Serve's list, one entry set, and one removed. It
+  looks where the installers put the program before it looks in `PATH`. Of the status it
+  keeps the computer's name, its addresses and whether it has HTTPS. It has no call that
+  starts Funnel.
+- `serve` reads Serve's list before every change. An entry is Quota's own only when it is
+  the top of this computer's name and leads to the page's port. Setting an entry silently
+  replaces what was there, so any other use of a port makes it taken: 443 is tried,
+  then 8443. A name Funnel has published on any port the page uses is refused, before the
+  entry is set and after.
+- `address` opens the address as a phone would and accepts only the page's own refusal of
+  a visitor without a key, so another program answering there is not taken for Quota.
+
+The name Tailscale gave is saved apart from an address the person typed. Turning the page
+off, changing its port or typing another address removes the entry; if Tailscale refuses,
+the name stays saved and the next start tries again.
 
 - `server` decides who may ask. Any program on the computer can reach a loopback port and
   write any header, so a header can refuse a request and never admits one. Every request
-  must name a configured `Host`, which stops a web page that points its own name at this
-  computer. When a Tailscale sign-in is set, `Tailscale-User-Login` must match it. Neither
-  is enough: readings need the cookie of a paired phone.
+  must name a `Host` the page was given, which stops a web page that points its own name
+  at this computer. When an earlier version saved a Tailscale sign-in limit,
+  `Tailscale-User-Login` must match it; no setting makes a new one. Neither is enough:
+  readings need the cookie of a paired phone.
 - `pairing` holds the one code that may be waiting: eight digits, one use, ten minutes,
   five wrong attempts. It lives in memory, as a hash. Redeeming it sets a random key in a
   `__Host-` cookie that is `HttpOnly`, `Secure` and `SameSite=Strict`; SQLite keeps only

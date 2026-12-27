@@ -1,16 +1,20 @@
 //! The optional phone page: a read-only copy of the overview for a phone.
 //!
 //! It is off until the person turns it on. Quota serves it on this computer
-//! only and owns its lock; how a phone's request reaches this computer is the
-//! person's private network's business. No route changes anything but the list
-//! of paired phones.
+//! only and owns its lock. A phone's request reaches this computer through
+//! Tailscale Serve, which Quota sets up, or through a private network of the
+//! person's own. No route changes anything but the list of paired phones.
 
+mod address;
 mod http;
 mod pairing;
 mod payload;
+mod serve;
 mod server;
 mod settings;
+mod setup;
 mod source;
+mod tailscale;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -18,14 +22,16 @@ use std::sync::Arc;
 
 use quota_contracts::{
     CommandError, PairedPhone, PhonePage, PhonePageSettings, PhonePageState, PhonePageStatus,
-    PhonePairingCode,
 };
 use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError};
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, watch};
 use tokio::task::JoinHandle;
 
+use address::Reach;
+#[cfg(feature = "sample-data")]
+pub use address::retarget_for_tests;
 use pairing::Pairing;
 pub(crate) use source::HostSource;
 
@@ -47,7 +53,14 @@ pub struct PhonePageService {
     source: Arc<dyn PhonePageSource>,
     clock: Arc<dyn Clock>,
     pairing: Arc<Mutex<Pairing>>,
-    /// Held while settings change, so two changes never fight over the port.
+    reach: Reach,
+    /// Held through a whole save or address check, so Tailscale is only ever
+    /// asked for one change at a time. Taken before `running`.
+    setup: Mutex<()>,
+    /// Counts the saves. A new one ends the address check still running.
+    saves: watch::Sender<u64>,
+    /// Held only while the server changes, so reading the status never waits
+    /// for Tailscale.
     running: Mutex<Running>,
 }
 
@@ -76,6 +89,9 @@ impl PhonePageService {
             source,
             clock,
             pairing: Arc::default(),
+            reach: Reach::default(),
+            setup: Mutex::default(),
+            saves: watch::Sender::new(0),
             running: Mutex::new(Running {
                 config: settings::unset(),
                 state: PhonePageState::Off,
@@ -84,11 +100,19 @@ impl PhonePageService {
         }
     }
 
-    /// Starts the page when it was left on.
+    /// Starts the page when it was left on, and finishes giving up a Tailscale
+    /// address that could not be removed last time.
     pub async fn restore(&self) {
+        let _setup = self.setup.lock().await;
         let mut running = self.running.lock().await;
         match self.repository.load_config().await {
-            Ok(Some(config)) => self.apply(&mut running, config).await,
+            Ok(Some(config)) => {
+                self.apply(&mut running, config.clone()).await;
+                drop(running);
+                if config.tailscale_address.is_some() && !settings::uses_tailscale(&config) {
+                    self.give_up_address(&config).await;
+                }
+            }
             Ok(None) => {}
             Err(error) => {
                 running.state = PhonePageState::Failed {
@@ -99,22 +123,36 @@ impl PhonePageService {
         }
     }
 
-    /// Saves new settings, then starts, moves, or stops the page to match.
+    /// Saves new settings, then starts, moves, or stops the page to match. An
+    /// address check still running ends, and a Tailscale address the new
+    /// settings no longer use is removed.
     ///
     /// # Errors
-    /// `ValidationFailed` for an address, port, or sign-in that cannot work.
+    /// `ValidationFailed` for an address or port that cannot work.
     pub async fn save(
         &self,
         requested: PhonePageSettings,
     ) -> Result<PhonePageStatus, CommandError> {
-        let config = settings::validated(requested)?;
+        let requested = settings::validated(&requested)?;
+        self.saves.send_modify(|count| *count += 1);
+        let _setup = self.setup.lock().await;
         let mut running = self.running.lock().await;
-        self.repository
-            .save_config(&config)
-            .await
-            .map_err(|error| persistence(&error))?;
-        self.apply(&mut running, config).await;
+        let old = running.config.clone();
+        let mut config = settings::changed(&old, requested);
+        let moved = old.port != config.port;
+        if moved {
+            // The entry found for the old port is of no use on the new one.
+            config.tailscale_address = None;
+        }
+        self.store(&config).await?;
+        // A code belongs to the settings it was shown beside.
+        self.pairing.lock().await.cancel();
+        self.apply(&mut running, config.clone()).await;
         drop(running);
+        let had_entry = settings::uses_tailscale(&old) || old.tailscale_address.is_some();
+        if had_entry && (moved || !settings::uses_tailscale(&config)) {
+            self.give_up_address(&old).await;
+        }
         self.status().await
     }
 
@@ -132,6 +170,7 @@ impl PhonePageService {
         let running = self.running.lock().await;
         Ok(PhonePageStatus {
             settings: settings::shown(&running.config),
+            tailscale_login: running.config.tailscale_login.clone(),
             state: running.state.clone(),
             pairing_expires_at,
             phones: phones
@@ -144,33 +183,6 @@ impl PhonePageService {
                 })
                 .collect(),
         })
-    }
-
-    /// Issues a one-time code, replacing any code still waiting.
-    ///
-    /// # Errors
-    /// `ValidationFailed` when the page is not served or no more phones fit.
-    pub async fn start_pairing(&self) -> Result<PhonePairingCode, CommandError> {
-        if self.running.lock().await.state != PhonePageState::Serving {
-            return Err(invalid("phone_page", "Turn the phone page on first."));
-        }
-        let phones = self
-            .repository
-            .phones()
-            .await
-            .map_err(|error| persistence(&error))?;
-        if phones.len() >= MAX_PHONES {
-            return Err(invalid("phones", "Remove a phone before pairing another."));
-        }
-        let (code, expires_at) =
-            self.pairing
-                .lock()
-                .await
-                .start(self.clock.now())
-                .map_err(|_| CommandError::Internal {
-                    code: "random_source_unavailable".to_owned(),
-                })?;
-        Ok(PhonePairingCode { code, expires_at })
     }
 
     /// Withdraws the code still waiting, if any.
@@ -190,17 +202,39 @@ impl PhonePageService {
         self.status().await
     }
 
+    /// Ends the Tailscale sign-in limit an earlier version saved. A code on
+    /// screen keeps working: the person who asked for it is still pairing.
+    ///
+    /// # Errors
+    /// `PersistenceUnavailable` when the change could not be saved.
+    pub async fn remove_login_limit(&self) -> Result<PhonePageStatus, CommandError> {
+        let mut running = self.running.lock().await;
+        let config = PhonePageConfig {
+            tailscale_login: None,
+            ..running.config.clone()
+        };
+        self.store(&config).await?;
+        self.apply(&mut running, config).await;
+        drop(running);
+        self.status().await
+    }
+
+    async fn store(&self, config: &PhonePageConfig) -> Result<(), CommandError> {
+        self.repository
+            .save_config(config)
+            .await
+            .map_err(|error| persistence(&error))
+    }
+
     /// Stops the running server, then starts one for `config` if it asks.
     async fn apply(&self, running: &mut Running, config: PhonePageConfig) {
+        running.state = PhonePageState::Off;
         if let Some(server) = running.server.take() {
             server.abort();
             // The port is free only once the task has dropped its listener, so
             // this waits for that end, which an abort reports as an error.
             drop(server.await);
         }
-        // A code belongs to the settings it was shown beside.
-        self.pairing.lock().await.cancel();
-        running.state = PhonePageState::Off;
         if config.enabled {
             running.state = self.open(&mut running.server, &config).await;
         }
@@ -212,7 +246,7 @@ impl PhonePageService {
         server: &mut Option<JoinHandle<()>>,
         config: &PhonePageConfig,
     ) -> PhonePageState {
-        if config.host_names.is_empty() {
+        if settings::addresses(config).is_empty() {
             return PhonePageState::NeedsAddress;
         }
         match server::listen(config.port).await {
@@ -251,5 +285,9 @@ fn invalid(field: &str, reason: &str) -> CommandError {
     }
 }
 
+#[cfg(test)]
+mod saved_tests;
+#[cfg(test)]
+mod setup_tests;
 #[cfg(test)]
 mod tests;

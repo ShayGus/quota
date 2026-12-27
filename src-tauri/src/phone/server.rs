@@ -18,7 +18,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
 
 use super::pairing::{Pairing, hash, new_key};
-use super::settings::name_of;
+use super::settings::{addresses, name_of};
 use super::{MAX_PHONES, PhonePageSource, http};
 use http::{Rejection, Request, Response};
 
@@ -137,14 +137,15 @@ impl Site {
         (!expected_visitor).then(|| refuse(request, 403, "other_login", OTHER_LOGIN))
     }
 
-    /// Whether `authority`, a host with or without a port, is one the person
-    /// configured. This is what stops a web page that points its own name at
-    /// this computer from reading the page through the visitor's browser.
+    /// Whether `authority`, a host with or without a port, is one Quota set up
+    /// or the person typed. This is what stops a web page that points its own
+    /// name at this computer from reading the page through the visitor's
+    /// browser.
     fn allows_host(&self, authority: &str) -> bool {
         name_of(authority).is_some_and(|name| {
-            self.config
-                .host_names
-                .iter()
+            addresses(&self.config)
+                .into_iter()
+                .filter_map(name_of)
                 .any(|host| host.eq_ignore_ascii_case(name))
         })
     }

@@ -31,7 +31,8 @@ pub use events::{
 };
 pub use phone::{
     PairedPhone, PhoneAccount, PhoneGroup, PhoneGroupMembership, PhoneOrder, PhonePage,
-    PhonePageSettings, PhonePageState, PhonePageStatus, PhonePairingCode, PhoneWindow,
+    PhonePageSettings, PhonePageState, PhonePageStatus, PhonePairing, PhonePairingCode,
+    PhoneProblem, PhoneWindow, TailscalePage,
 };
 pub use preferences::{NotificationPolicy, NotificationThresholds, Preferences, PrivacyPolicy};
 pub use refs::{AccountRef, AttemptRef, ConnectionRef};
