@@ -22,6 +22,7 @@ const LABELS: Record<ProviderId, string> = {
   cursor: "Cursor",
   ollama_cloud: "Ollama Cloud",
   typesafe: "TypeSafe",
+  antigravity: "Google Antigravity",
   fixture: "Fixture",
 };
 

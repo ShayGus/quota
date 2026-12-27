@@ -124,6 +124,13 @@ pub(super) fn read_is_due(
         && next <= now
 }
 
+/// How long one read of a provider may take: a web request's time, and what the
+/// adapter declares for starting a program of the provider's own.
+pub(super) fn read_limit(adapter: &dyn quota_core::ports::ProviderAdapter) -> std::time::Duration {
+    super::REMOTE_TIMEOUT
+        + std::time::Duration::from_secs(u64::from(adapter.policy().helper_timeout_seconds))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

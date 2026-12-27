@@ -70,6 +70,15 @@ pub fn capabilities_of(provider_id: ProviderId) -> ProviderCapabilities {
             reports_monthly_window: false,
             minimum_interval_seconds: 600,
         },
+        // Read by running the provider's own program, which holds the sign-in.
+        ProviderId::Antigravity => ProviderCapabilities {
+            provider_id,
+            cardinality: AccountCardinality::SingleProfile,
+            supports_app_owned_authorization: false,
+            supports_external_profile: true,
+            reports_monthly_window: false,
+            minimum_interval_seconds: 900,
+        },
         ProviderId::Fixture => ProviderCapabilities {
             provider_id,
             cardinality: AccountCardinality::SingleProfile,
@@ -101,6 +110,7 @@ pub const fn is_compiled(provider_id: ProviderId) -> bool {
             | ProviderId::Cursor
             | ProviderId::OllamaCloud
             | ProviderId::Typesafe
+            | ProviderId::Antigravity
     )
 }
 
@@ -110,20 +120,17 @@ mod tests {
 
     use super::*;
 
-    /// `OpenCode` Go takes a pasted key or its own login's sign-in. The
-    /// declaration the renderer is served and the one the connection gate
-    /// reads belong to different crates, so this keeps them from drifting
-    /// apart on the provider that offers both.
+    /// `OpenCode` Go takes a pasted key or its own login's sign-in, and Google
+    /// Antigravity only its program's. The declaration the renderer is served
+    /// and the one the connection gate reads belong to different crates, so
+    /// this keeps them from drifting apart.
     #[test]
-    fn the_opencode_go_declaration_matches_its_adapter() {
+    fn a_declaration_matches_its_adapter() {
         let registry = ProviderRegistry::production(quota_providers::secrets::unavailable())
             .expect("the registry builds");
-        let adapter = registry
-            .provider(ProviderId::OpenCodeGo)
-            .expect("a compiled adapter");
-        assert_eq!(
-            capabilities_of(ProviderId::OpenCodeGo),
-            adapter.capabilities()
-        );
+        for provider_id in [ProviderId::OpenCodeGo, ProviderId::Antigravity] {
+            let adapter = registry.provider(provider_id).expect("a compiled adapter");
+            assert_eq!(capabilities_of(provider_id), adapter.capabilities());
+        }
     }
 }

@@ -1284,6 +1284,8 @@ export type ProviderId =
 "ollama_cloud" | 
 /**  `TypeSafe` credits, read with a console session Quota signs in to itself. */
 "typesafe" | 
+/**  Google's Antigravity, read through its own command-line program. */
+"antigravity" | 
 /**
  *  A deterministic local provider used only by tests and developer runs.
  * 

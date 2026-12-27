@@ -114,6 +114,7 @@ export function ConnectionWizard({
   const needsKey = takesKey && signIn.cli === undefined;
   const browser = signIn?.kind === "browser" ? signIn : null;
   const website = signIn?.kind === "console" ? signIn : null;
+  const program = signIn?.kind === "program" ? signIn : null;
   const [attempt, setAttempt] = useState<AttemptRef | null>(null);
   const [starting, setStarting] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -279,6 +280,7 @@ export function ConnectionWizard({
         ))}
         <div className="note">
           Codex, Claude and Cursor use the sign-in their own apps keep on this computer.
+          Google Antigravity is read by running its own program, which keeps the sign-in.
           Grok and Muse Code sign in on their own page in your browser, TypeSafe in a
           separate browser window Quota opens on its website, and the others take an API
           key. Quota keeps what it is given in {credentialStoreName()} and never asks for
@@ -387,7 +389,9 @@ export function ConnectionWizard({
               ? `Sign in to your ${signIn.account} account in your browser. Quota checks the account before anything is saved.`
               : signIn?.kind === "console"
                 ? `Sign in to ${signIn.site} in a window Quota opens. Quota checks the account before anything is saved.`
-                : "Quota uses this provider's existing local sign-in to read your quota."}
+                : signIn?.kind === "program"
+                  ? `Quota runs ${signIn.name} on this computer to read your limits. It keeps your Google sign-in; Quota never sees it.`
+                  : "Quota uses this provider's existing local sign-in to read your quota."}
         </p>
         <div className="connection-box">
           <div className="identity">
@@ -401,7 +405,9 @@ export function ConnectionWizard({
                     ? "Browser sign-in"
                     : website
                       ? "Website sign-in"
-                      : "Existing local sign-in"}
+                      : program
+                        ? `Sign-in kept by ${program.name}`
+                        : "Existing local sign-in"}
               </span>
             </span>
           </div>
@@ -427,6 +433,12 @@ export function ConnectionWizard({
               signIn={
                 progress?.kind === "awaiting_user" ? progress.context.sign_in : null
               }
+            />
+          ) : program ? (
+            <ProgramSteps
+              name={program.name}
+              command={program.command}
+              downloadPage={program.downloadPage}
             />
           ) : (
             <>
@@ -468,8 +480,9 @@ export function ConnectionWizard({
           </div>
         )}
         <div className="note">
-          A connection is added only after its account identity and an actual quota
-          reading have been verified and you confirm it.
+          {program
+            ? "A connection is added only after an actual quota reading has been verified and you confirm it."
+            : "A connection is added only after its account identity and an actual quota reading have been verified and you confirm it."}
         </div>
         <div className="wizard-action">
           <button
@@ -741,6 +754,36 @@ function WebsiteSignInBox({
       <p className="form-hint">
         Without Chrome or Edge, Quota opens a window of its own instead, where Google
         sign-in does not work.
+      </p>
+    </>
+  );
+}
+
+/** What has to be done in the provider's own program before Connect works. */
+function ProgramSteps({
+  name,
+  command,
+  downloadPage,
+}: {
+  readonly name: string;
+  readonly command: string;
+  readonly downloadPage: string;
+}): JSX.Element {
+  return (
+    <>
+      <h3>Before you connect</h3>
+      <ol className="program-steps">
+        <li>
+          Install {name} from {downloadPage}.
+        </li>
+        <li>
+          Run <code>{command}</code> in a terminal and sign in with your Google account.
+        </li>
+        <li>Come back here and press Connect.</li>
+      </ol>
+      <p className="form-hint">
+        Quota asks {name} for your usage every 15 minutes, in the background. No window
+        opens and no prompt is sent.
       </p>
     </>
   );

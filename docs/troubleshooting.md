@@ -6,6 +6,7 @@ also give its full path;
 system.
 
 - [Adding an account](#adding-an-account)
+- [Google Antigravity](#google-antigravity)
 - [Browser sign-in](#browser-sign-in)
 - [An account card](#an-account-card)
 - [The app](#the-app)
@@ -17,18 +18,19 @@ system.
 read or the key you pasted was refused. Sign in again with the provider's own tool, or
 create a new key, then press **Connect** again:
 
-| Provider        | Sign in again with                                               |
-| --------------- | ---------------------------------------------------------------- |
-| Codex           | `codex login`                                                    |
-| Claude          | `claude`, then sign in to Claude Code                            |
-| Cursor          | The Cursor app                                                   |
-| OpenCode Go     | A new key from opencode.ai/auth, or `opencode auth login`        |
-| OpenRouter      | A new key from openrouter.ai/settings/keys                       |
-| Z.ai, MiniMax   | A new key from the provider's console                            |
-| Kimi for Coding | A new key from kimi.com/code/console, or `kimi`, then `/login`   |
-| Ollama Cloud    | A new key from ollama.com/settings/keys, or `ollama signin`      |
-| Grok, Muse Code | Start the browser sign-in again, or `grok login` / `muse login`  |
-| TypeSafe        | Reconnect, then sign in to the console in the window Quota opens |
+| Provider           | Sign in again with                                               |
+| ------------------ | ---------------------------------------------------------------- |
+| Codex              | `codex login`                                                    |
+| Claude             | `claude`, then sign in to Claude Code                            |
+| Cursor             | The Cursor app                                                   |
+| Google Antigravity | `agy`, then sign in with your Google account                     |
+| OpenCode Go        | A new key from opencode.ai/auth, or `opencode auth login`        |
+| OpenRouter         | A new key from openrouter.ai/settings/keys                       |
+| Z.ai, MiniMax      | A new key from the provider's console                            |
+| Kimi for Coding    | A new key from kimi.com/code/console, or `kimi`, then `/login`   |
+| Ollama Cloud       | A new key from ollama.com/settings/keys, or `ollama signin`      |
+| Grok, Muse Code    | Start the browser sign-in again, or `grok login` / `muse login`  |
+| TypeSafe           | Reconnect, then sign in to the console in the window Quota opens |
 
 **"The provider declined this account, so nothing was added."** The sign-in works, but the
 account has no subscription Quota can read, for example an inactive or expired plan.
@@ -58,6 +60,33 @@ then try again. On Windows and macOS, signing out and back in usually clears it.
 **The provider does not finish in time** ("did not finish discovering the account" or
 "verifying the quota in time") Check your internet connection and try again. Nothing was
 added.
+
+## Google Antigravity
+
+Quota reads these limits by running Google's own program, `agy`.
+
+**"Quota did not find the agy program on this computer."** Install Antigravity CLI from
+[antigravity.google/cli](https://antigravity.google/cli). Quota looks on `PATH`, then in
+the installer's own folder: `%LOCALAPPDATA%\agy\bin` in Windows, `~/.local/bin` elsewhere.
+A copy inside WSL is not found by Quota in Windows; install the Windows one as well. If
+you installed it while Quota was running and it is on `PATH` only, restart Quota.
+
+**"The agy program on this computer is too old for Quota."** Run `agy update`. Quota needs
+version 1.5.22, the first whose usage report it can read.
+
+**"The agy program is not signed in."** Run `agy` in a terminal and sign in.
+
+**"The agy program did not answer in time."** Quota waits 25 seconds, then stops it. Try
+again; if it keeps happening, run `agy usage` in a terminal to see what it says.
+
+**The card says Reconnect.** The program was removed, is too old, or was signed out. Put
+it right as above, then reconnect; Quota also tries again by itself.
+
+**The card says Check failed.** The program answered too slowly or in a form this version
+of Quota cannot read. The last reading stays, with its time. The log names the cause.
+
+**The card shows another account's limits.** Quota reads whichever account `agy` is signed
+in to, and the program does not say which that is. Sign in to the right one with `agy`.
 
 ## Browser sign-in
 

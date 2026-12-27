@@ -39,6 +39,8 @@ pub enum ProviderId {
     OllamaCloud,
     /// `TypeSafe` credits, read with a console session Quota signs in to itself.
     Typesafe,
+    /// Google's Antigravity, read through its own command-line program.
+    Antigravity,
     /// A deterministic local provider used only by tests and developer runs.
     ///
     /// The adapter for this identifier is compiled only under the non-default
@@ -49,7 +51,7 @@ pub enum ProviderId {
 
 impl ProviderId {
     /// Every identifier, in a stable order.
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::Codex,
         Self::Claude,
         Self::OpenCodeGo,
@@ -62,6 +64,7 @@ impl ProviderId {
         Self::Cursor,
         Self::OllamaCloud,
         Self::Typesafe,
+        Self::Antigravity,
         Self::Fixture,
     ];
 
@@ -92,6 +95,7 @@ impl ProviderId {
             Self::Cursor => "cursor",
             Self::OllamaCloud => "ollama_cloud",
             Self::Typesafe => "typesafe",
+            Self::Antigravity => "antigravity",
             Self::Fixture => "fixture",
         }
     }

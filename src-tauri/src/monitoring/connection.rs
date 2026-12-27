@@ -6,13 +6,14 @@ use quota_contracts::CommandError;
 use quota_contracts::commands::BeginConnectionRequest;
 use quota_contracts::events::{ConnectionProgress, ConnectionProgressChangedPayload};
 use quota_core::clock::Clock;
-use quota_core::ports::{ProviderAdapter, ProviderError, Secret};
+use quota_core::ports::{ClientProblem, ProviderAdapter, ProviderError, Secret};
 use quota_domain::ids::ConnectionAttemptId;
 use tauri_specta::Event;
 use tokio::sync::watch;
 
 use super::confirm;
-use super::{MonitoringRuntime, REMOTE_TIMEOUT, RuntimeState};
+use super::policy::read_limit;
+use super::{MonitoringRuntime, RuntimeState};
 
 impl MonitoringRuntime {
     /// Cancels every attempt, running or holding a verified candidate.
@@ -203,7 +204,7 @@ async fn discover_connection_candidates(
     let secret = super::credentials::supplied(adapter, request)?;
     let discovered = tokio::select! {
         _ = cancelled.changed() => return Ok(None),
-        result = tokio::time::timeout(REMOTE_TIMEOUT, match secret {
+        result = tokio::time::timeout(read_limit(adapter.as_ref()), match secret {
             Some(ref secret) => adapter.discover_with(secret),
             None => adapter.discover_accounts(),
         }) => {
@@ -263,17 +264,18 @@ async fn read_candidate_quota(
         }
     };
     let dispatched_at = runtime.state.clock.now();
+    let limit = read_limit(adapter.as_ref());
     let response = tokio::select! {
         _ = cancelled.changed() => {
             drop(permit);
             return Ok(None);
         }
         result = tokio::time::timeout(
-            REMOTE_TIMEOUT,
+            limit,
             {
                 let context = quota_core::ports::ReadContext {
                     attempt_id: attempt_id.clone(),
-                    deadline: Some(dispatched_at + chrono::Duration::seconds(10)),
+                    deadline: Some(dispatched_at + limit),
                 };
                 match secret {
                     Some(secret) => adapter.read_with(binding, context, secret),
@@ -332,9 +334,36 @@ pub(super) fn attempt_error(error: &ProviderError) -> CommandError {
         ProviderError::Blocked { .. } => {
             "The provider refused requests from Quota as automated, so nothing was added"
         }
+        ProviderError::Client { program, problem } => {
+            return CommandError::ProviderRefused {
+                reason: client_problem(program, *problem),
+            };
+        }
     };
     CommandError::ProviderRefused {
         reason: detail.into(),
+    }
+}
+
+/// What is wrong with a provider's own program, and the way out of it.
+fn client_problem(program: &str, problem: ClientProblem) -> String {
+    match problem {
+        ClientProblem::Missing => format!(
+            "Quota did not find the {program} program on this computer, so nothing was added. \
+             Install it, then press Connect again"
+        ),
+        ClientProblem::Outdated => format!(
+            "The {program} program on this computer is too old for Quota, so nothing was added. \
+             Run {program} update in a terminal, then press Connect again"
+        ),
+        ClientProblem::SignedOut => format!(
+            "The {program} program is not signed in, so nothing was added. \
+             Run {program} in a terminal and sign in, then press Connect again"
+        ),
+        ClientProblem::TimedOut => format!(
+            "The {program} program did not answer in time, so nothing was added. \
+             Press Connect to try again"
+        ),
     }
 }
 

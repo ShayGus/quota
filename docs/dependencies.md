@@ -75,6 +75,17 @@ graph: `sqlx` was already resolved for `quota-persistence`. It also depends on `
 0.17.14 directly, to sign Ollama requests with Ollama's Ed25519 key; `ring` was already in
 the graph as rustls's crypto provider.
 
+`process-wrap` 10.0.2 was added to `quota-providers` on 27 December 2026 for Google
+Antigravity, which Quota reads by running Google's own program. It ends every process one
+run started and no other, through a process group on Linux and macOS and a job object on
+Windows. Both need unsafe code, which `quota-providers` forbids. It brings the `futures`
+facade; the crates behind that were already resolved. Version 10 is used rather than 11
+because its `nix` 0.31 and `windows` 0.62 are already in the graph; 11 would add a second
+copy of `nix`, and 11.1 also one of `windows`. `windows` 0.62.2 is a direct dependency on
+Windows only, for the one flag that keeps the program's window hidden. `tempfile`, for the
+empty home each run gets, and `semver`, for the program's version, were already resolved.
+`process-wrap` is MIT or Apache-2.0.
+
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the
 crate version.

@@ -12,7 +12,7 @@ use quota_domain::polling::LimitScope;
 
 use super::policy;
 use super::worker::publish_snapshot;
-use super::{REMOTE_TIMEOUT, RefreshReason, RefreshRequest, RuntimeState};
+use super::{RefreshReason, RefreshRequest, RuntimeState};
 
 pub(super) async fn perform_read(
     state: &RuntimeState,
@@ -169,15 +169,13 @@ pub(super) async fn fetch_reading(
     entry: &quota_core::accounts::RegisteredAccount,
     adapter: &std::sync::Arc<dyn quota_core::ports::ProviderAdapter>,
 ) -> Result<quota_core::ports::QuotaRead, String> {
-    let now = state.clock.now();
+    let limit = policy::read_limit(adapter.as_ref());
     let context = quota_core::ports::ReadContext {
         attempt_id: ConnectionAttemptId::generate(),
-        deadline: Some(now + chrono::Duration::seconds(10)),
+        deadline: Some(state.clock.now() + limit),
     };
     let response =
-        match tokio::time::timeout(REMOTE_TIMEOUT, adapter.read_quota(&entry.binding, context))
-            .await
-        {
+        match tokio::time::timeout(limit, adapter.read_quota(&entry.binding, context)).await {
             Err(_) => {
                 record_failure(
                     state,
@@ -356,7 +354,7 @@ pub(super) async fn record_failure(
         registry
             .record_attempt(entry.account_id(), fetch_state, now, Some(next_eligible_at))
             .map_err(|error| error.to_string())?;
-        if matches!(&error, ProviderError::Authentication) {
+        if error.needs_reconnect() {
             registry
                 .set_connection_state(
                     &entry.binding.connection_id,
@@ -406,7 +404,7 @@ pub(super) async fn failure_delay(
         || chrono::Duration::minutes(5),
         |policy| policy.backoff_for_attempt(attempts),
     );
-    if matches!(error, ProviderError::Authentication) {
+    if error.needs_reconnect() {
         delay.min(SIGN_IN_RETRY)
     } else {
         delay

@@ -5,7 +5,8 @@
  * already keep on this computer. A provider Quota signs in to itself takes an
  * API key, which the host keeps in the system credential store and never in
  * Quota's own files; when the provider's own tool can stand in for a key, as
- * the OpenCode CLI does, the key is optional.
+ * the OpenCode CLI does, the key is optional. Google Antigravity is read by
+ * running its own program, which has to be installed and signed in first.
  */
 
 /** The providers the wizard offers, in the order it lists them. */
@@ -14,6 +15,7 @@ export const PROVIDERS = [
   "claude",
   "open_code_go",
   "cursor",
+  "antigravity",
   "openrouter",
   "zai",
   "minimax",
@@ -29,6 +31,19 @@ export type OfferedProvider = (typeof PROVIDERS)[number];
 /** How a person signs a provider in. */
 export type SignIn =
   | { readonly kind: "local" }
+  | {
+      /**
+       * The provider's own program, which Quota runs for each reading and which
+       * keeps the sign-in itself.
+       */
+      readonly kind: "program";
+      /** The program's own name, as the provider writes it. */
+      readonly name: string;
+      /** What a person types in a terminal to start it. */
+      readonly command: string;
+      /** Where to get it, as they would type it. */
+      readonly downloadPage: string;
+    }
   | {
       readonly kind: "api_key";
       /** Where the person creates a key, as they would type it. */
@@ -69,6 +84,12 @@ export const SIGN_IN: Record<OfferedProvider, SignIn> = {
     cli: { name: "OpenCode CLI", signIn: "opencode auth login" },
   },
   cursor: { kind: "local" },
+  antigravity: {
+    kind: "program",
+    name: "Antigravity CLI",
+    command: "agy",
+    downloadPage: "antigravity.google/cli",
+  },
   openrouter: {
     kind: "api_key",
     keyPage: "openrouter.ai/settings/keys",
@@ -115,6 +136,7 @@ export const PROVIDER_WINDOWS: Record<OfferedProvider, string> = {
   claude: "5-hour · Weekly · Model-specific",
   open_code_go: "5-hour · Weekly · Monthly",
   cursor: "Monthly · On-demand",
+  antigravity: "5-hour · Weekly, for each group of models",
   openrouter: "Credit balance · API key limit",
   zai: "5-hour · Weekly · Web tools",
   minimax: "5-hour · Weekly",
@@ -137,6 +159,8 @@ export const AUTHENTICATION_RECOVERY: Record<OfferedProvider, string> = {
     "OpenCode Go needs a sign-in. Paste a key from opencode.ai/auth, or sign in with the OpenCode CLI (opencode auth login), then press Connect again.",
   cursor:
     "Cursor sign-in is required. Open the Cursor app and sign in, then press Connect again.",
+  antigravity:
+    "Antigravity sign-in is required. Run agy in a terminal, sign in, then press Connect again.",
   openrouter:
     "OpenRouter did not accept this key. Copy it again from openrouter.ai/settings/keys, paste it, then press Connect.",
   zai: "Z.ai did not accept this key. Copy it again from z.ai/manage-apikey/apikey-list, paste it, then press Connect.",
@@ -162,6 +186,8 @@ export const SWITCH_ACCOUNT: Record<OfferedProvider, string> = {
     "To add a different OpenCode Go account, paste an API key from it, or sign in to it with the OpenCode CLI, then press Connect again.",
   cursor:
     "To add a different Cursor account, sign in to it in the Cursor app, then press Connect again.",
+  antigravity:
+    "To use a different Google account, run agy in a terminal, sign in to that account, then press Connect again.",
   openrouter:
     "To add a different OpenRouter account, paste an API key from it, then press Connect again.",
   zai: "To add a different Z.ai account, paste an API key from it, then press Connect again.",

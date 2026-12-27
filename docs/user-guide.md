@@ -78,22 +78,23 @@ account** in **Settings → Accounts**. The settings window opens on three steps
 <img src="images/wizard-provider.png" width="600" alt="The provider list: Codex, Claude, OpenCode Go, Cursor, OpenRouter and more">
 
 Each provider lists the allowance windows it reports. Quota signs in to a provider in one
-of four ways:
+of five ways:
 
-| Provider             | How Quota signs in                                                                      | What to do first                                                                           | Windows                        |
-| -------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------ |
-| Codex                | Reads the Codex CLI's existing sign-in                                                  | Run `codex login` in a terminal                                                            | 5-hour, weekly                 |
-| Claude               | Reads Claude Code's existing sign-in                                                    | Run `claude` in a terminal and sign in                                                     | 5-hour, weekly, model-specific |
-| Cursor               | Reads Cursor's existing sign-in                                                         | Sign in to the Cursor app                                                                  | Monthly, on-demand             |
-| OpenCode Go          | API key, or the OpenCode CLI's sign-in                                                  | Create a key at opencode.ai/auth, or run `opencode auth login` and leave the key box empty | 5-hour, weekly, monthly        |
-| OpenRouter           | API key                                                                                 | Create a key at openrouter.ai/settings/keys                                                | Credit balance, API key limit  |
-| Z.ai GLM Coding Plan | API key                                                                                 | Create a key at z.ai/manage-apikey/apikey-list                                             | 5-hour, weekly, web tools      |
-| MiniMax Coding Plan  | API key                                                                                 | Create a key at platform.minimax.io                                                        | 5-hour, weekly                 |
-| Kimi for Coding      | API key, or the Kimi CLI's sign-in                                                      | Create a key at kimi.com/code/console, or run `kimi`, then `/login`                        | 5-hour, weekly, monthly        |
-| Ollama Cloud         | API key, or the Ollama app's sign-in                                                    | Create a key at ollama.com/settings/keys, or run `ollama signin`                           | 5-hour, weekly, monthly        |
-| Grok (SuperGrok)     | Browser sign-in to your xAI account, or the Grok CLI's                                  | Nothing: Quota opens the page. Or run `grok login` and use the CLI sign-in                 | Weekly, monthly, on-demand     |
-| Muse Code            | Browser sign-in to your Meta account, or the Muse CLI's                                 | Nothing: Quota opens the page. Or run `muse login` and use the CLI sign-in                 | 5-hour, weekly                 |
-| TypeSafe             | Website sign-in to console.typesafe.ai, in a separate Chrome or Edge window Quota opens | Nothing: sign in to the console in that window, Google included                            | Credit balance, credits        |
+| Provider             | How Quota signs in                                                                      | What to do first                                                                           | Windows                             |
+| -------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------- |
+| Codex                | Reads the Codex CLI's existing sign-in                                                  | Run `codex login` in a terminal                                                            | 5-hour, weekly                      |
+| Claude               | Reads Claude Code's existing sign-in                                                    | Run `claude` in a terminal and sign in                                                     | 5-hour, weekly, model-specific      |
+| Cursor               | Reads Cursor's existing sign-in                                                         | Sign in to the Cursor app                                                                  | Monthly, on-demand                  |
+| Google Antigravity   | Runs Antigravity CLI (`agy`), which keeps the sign-in                                   | Install Antigravity CLI, run `agy` in a terminal and sign in with your Google account      | 5-hour, weekly, per group of models |
+| OpenCode Go          | API key, or the OpenCode CLI's sign-in                                                  | Create a key at opencode.ai/auth, or run `opencode auth login` and leave the key box empty | 5-hour, weekly, monthly             |
+| OpenRouter           | API key                                                                                 | Create a key at openrouter.ai/settings/keys                                                | Credit balance, API key limit       |
+| Z.ai GLM Coding Plan | API key                                                                                 | Create a key at z.ai/manage-apikey/apikey-list                                             | 5-hour, weekly, web tools           |
+| MiniMax Coding Plan  | API key                                                                                 | Create a key at platform.minimax.io                                                        | 5-hour, weekly                      |
+| Kimi for Coding      | API key, or the Kimi CLI's sign-in                                                      | Create a key at kimi.com/code/console, or run `kimi`, then `/login`                        | 5-hour, weekly, monthly             |
+| Ollama Cloud         | API key, or the Ollama app's sign-in                                                    | Create a key at ollama.com/settings/keys, or run `ollama signin`                           | 5-hour, weekly, monthly             |
+| Grok (SuperGrok)     | Browser sign-in to your xAI account, or the Grok CLI's                                  | Nothing: Quota opens the page. Or run `grok login` and use the CLI sign-in                 | Weekly, monthly, on-demand          |
+| Muse Code            | Browser sign-in to your Meta account, or the Muse CLI's                                 | Nothing: Quota opens the page. Or run `muse login` and use the CLI sign-in                 | 5-hour, weekly                      |
+| TypeSafe             | Website sign-in to console.typesafe.ai, in a separate Chrome or Edge window Quota opens | Nothing: sign in to the console in that window, Google included                            | Credit balance, credits             |
 
 Quota never asks for your password. [Providers](providers.md) records exactly which file,
 endpoint and fields each provider uses.
@@ -104,6 +105,26 @@ What Connect shows depends on how the provider signs in.
 
 **An existing sign-in** (Codex, Claude, Cursor): Quota reads the sign-in the provider's
 own tool already keeps on this computer. Nothing opens; press **Connect**.
+
+**The provider's own program** (Google Antigravity): Quota runs Antigravity CLI and reads
+the usage it reports. Google's program keeps the sign-in; Quota never opens it.
+
+<img src="images/wizard-antigravity.png" width="600" alt="Connect Google Antigravity: install Antigravity CLI, run agy and sign in, then press Connect">
+
+1. Install Antigravity CLI from [antigravity.google/cli](https://antigravity.google/cli),
+   version 1.5.22 or later, on the same system as Quota. Quota in Windows does not use a
+   copy installed inside WSL.
+2. Run `agy` in a terminal and sign in with your Google account.
+3. Press **Connect**, then give the account a name: Google's answer names neither the
+   account nor the plan.
+
+Quota runs the program every 15 minutes, or every 30 with the battery saver on. It opens
+no window, sends no prompt, and ends everything that run started. The card shows a 5-hour
+and a weekly limit for each group of models, under Google's own names; a plan without a
+5-hour limit shows the weekly one alone. Quota reads one Antigravity sign-in. It does not
+read the Gemini app's limits, Gemini API billing, or work, school and Google Cloud plans.
+
+<img src="images/antigravity-card.png" width="420" alt="A Google Antigravity card with separate limits for Gemini Models and for Claude and GPT models">
 
 **An API key**: paste the key into the masked box and press **Connect**. The key is kept
 in your system's credential store (Windows Credential Manager, the macOS Keychain, or your
@@ -568,6 +589,9 @@ Quota has no server and no account of its own, and collects nothing.
 - **What it reads**: the sign-in files of Codex, Claude Code, Cursor and the provider CLIs
   you choose to use, read-only. It never changes or refreshes them, and disconnecting an
   account does not sign you out of those tools.
+- **What it runs**: Antigravity CLI, if you add Google Antigravity, only to ask for your
+  usage. The program signs in to Google itself, and may renew its own sign-in as it does
+  when you use it.
 - **What it never reads**: your conversations, prompts or files.
 - **Where secrets go**: API keys and browser sign-ins are kept in your system's credential
   store (Windows Credential Manager, the macOS Keychain, or your Linux keyring).

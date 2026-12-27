@@ -5,7 +5,12 @@
  */
 import { expect, test } from "./harness";
 import { candidate, percent, window as quotaWindow } from "../fixtures";
-import { defaultPreferences, scenario, verifiedConnection } from "./scenarios";
+import {
+  antigravityWindows,
+  defaultPreferences,
+  scenario,
+  verifiedConnection,
+} from "./scenarios";
 
 const CONNECT = "#/settings/connect/1";
 
@@ -16,7 +21,7 @@ test.describe("add-account wizard", () => {
     await expect(page.getByRole("heading", { name: "Add a subscription" })).toBeVisible();
     await expect(page.locator(".step.selected")).toHaveText("1");
     await expect(page.getByRole("button", { name: /Codex/ })).toBeVisible();
-    await expect(page.locator(".provider-pick")).toHaveCount(12);
+    await expect(page.locator(".provider-pick")).toHaveCount(13);
     await host.screenshot("wizard-1-provider");
     await host.screenshotFull("wizard-provider");
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -228,6 +233,83 @@ test.describe("add-account wizard", () => {
       ).toBeVisible();
     });
   }
+
+  test("Google Antigravity says how to prepare its own program", async ({ open }) => {
+    const host = await open(scenario("settings"), CONNECT);
+    const { page } = host;
+    await page.getByRole("button", { name: /^Google Antigravity/ }).click();
+    await expect(page.getByLabel("API key")).toHaveCount(0);
+    await expect(page.locator(".badge")).toHaveText("LOCAL SIGN-IN");
+    await expect(page.locator(".program-steps li")).toHaveText([
+      "Install Antigravity CLI from antigravity.google/cli.",
+      "Run agy in a terminal and sign in with your Google account.",
+      "Come back here and press Connect.",
+    ]);
+    await host.screenshotFull("wizard-antigravity");
+  });
+
+  test("a missing Antigravity program is said on Connect", async ({ open }) => {
+    const reason =
+      "Quota did not find the agy program on this computer, so nothing was added. " +
+      "Install it, then press Connect again";
+    const host = await open(
+      scenario("settings", {
+        connection: {
+          progress: [
+            { kind: "started" },
+            {
+              kind: "failed",
+              context: { error: { kind: "provider_refused", context: { reason } } },
+            },
+          ],
+        },
+      }),
+      CONNECT,
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: /^Google Antigravity/ }).click();
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText(reason);
+    await expect(page.locator(".program-steps")).toBeVisible();
+    await host.screenshotFull("wizard-antigravity-missing");
+  });
+
+  test("a verified Antigravity sign-in lists each group's limits", async ({ open }) => {
+    const verified = candidate(
+      "antigravity",
+      antigravityWindows(),
+      "Antigravity sign-in",
+    );
+    const host = await open(
+      scenario("settings", {
+        connection: {
+          progress: [
+            { kind: "started" },
+            {
+              kind: "awaiting_confirmation",
+              context: {
+                candidate: {
+                  ...verified,
+                  identity: { ...verified.identity, workspace_label: null },
+                },
+              },
+            },
+          ],
+        },
+      }),
+      CONNECT,
+    );
+    const { page } = host;
+    await page.getByRole("button", { name: /^Google Antigravity/ }).click();
+    await page.getByRole("button", { name: "Connect", exact: true }).click();
+    const readings = page.locator(".verified-account .detail-list");
+    await expect(readings).toContainText("Gemini Models");
+    await expect(readings).toContainText("Claude and GPT models");
+    await expect(
+      page.getByRole("button", { name: "Add Google Antigravity account" }),
+    ).toBeVisible();
+    await host.screenshotFull("wizard-antigravity-verify");
+  });
 
   test("a browser sign-in shows the code to enter", async ({ open }) => {
     const host = await open(

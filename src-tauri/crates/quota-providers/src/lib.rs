@@ -47,6 +47,7 @@ pub mod offline;
 pub mod registry;
 pub mod secrets;
 
+pub(crate) mod antigravity;
 pub(crate) mod claude;
 pub(crate) mod codex;
 pub(crate) mod cursor;
@@ -69,6 +70,20 @@ pub use registry::ProviderRegistry;
 
 #[cfg(feature = "test-fixtures")]
 pub use fixture::{FixtureAdapter, FixtureProfile};
+
+/// Google Antigravity's adapter over an environment a test decides.
+///
+/// Available only with the non-default `test-fixtures` feature. `lookup` stands
+/// in for the environment variables that say where the program and the person's
+/// home are, and `limit` for the time one read may take.
+#[cfg(feature = "test-fixtures")]
+#[must_use]
+pub fn antigravity_within(
+    lookup: platform::Lookup<'_>,
+    limit: std::time::Duration,
+) -> std::sync::Arc<dyn quota_core::ports::ProviderAdapter> {
+    std::sync::Arc::new(antigravity::AntigravityAdapter::within(lookup, limit))
+}
 
 /// Retargets every provider at one base URL in a fixture build.
 ///

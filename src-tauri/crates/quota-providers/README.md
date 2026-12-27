@@ -1,8 +1,8 @@
 # quota-providers
 
 Provider connectors for Quota. Each connector reads its provider's quota source through a
-bounded HTTP boundary and normalises the payload into
-`quota_domain::quota::window::QuotaWindow` values.
+bounded HTTP boundary, or by running the provider's own program, and normalises the
+payload into `quota_domain::quota::window::QuotaWindow` values.
 
 No connector starts a conversation, a turn, or a tool call. None writes to, refreshes, or
 rotates an externally owned credential. None makes an inference or a model call to obtain
@@ -192,6 +192,22 @@ SQLite state store (`cursor::app`), opened read-only on every read and never wri
 token is never refreshed. The account is the token's subject (`decode::jwt`). Endpoints
 and fields are in [the provider reference](../../../docs/providers.md#cursor).
 
+## Google Antigravity
+
+Runs Google's own program, `agy usage --json`, and decodes its answer (`antigravity`). The
+program holds the sign-in, and nothing here opens it. `places` finds the program, `home`
+makes the empty home a run gets, `run` starts it and ends everything it started, and
+`wire` and `mapping` read the report. How a run works and what each field means are in
+[the provider reference](../../../docs/providers.md#google-antigravity).
+
+The tests in `tests/antigravity_program.rs` run a stand-in for the program,
+`tests/stand_in/agy.rs`, which only a build with `test-fixtures` compiles. One ignored
+test runs the real program, signed out, on a computer that has it on `PATH`:
+
+```sh
+cargo test -p quota-providers --test antigravity_program -- --ignored
+```
+
 ## Ollama Cloud
 
 Reads `ollama.com/api/usage` with Ollama's own sign-in, signing each request with the
@@ -245,8 +261,8 @@ only native units with no denominator, and an account with an unlimited window.
 
 ## Registry
 
-`ProviderRegistry::production(secrets)` holds the twelve real adapters and the credential
-store Quota's own sign-ins live in. Async callers obtain it with
+`ProviderRegistry::production(secrets)` holds the thirteen real adapters and the
+credential store Quota's own sign-ins live in. Async callers obtain it with
 `secrets::system(identifier).await`; [the `secrets` API documentation](src/secrets.rs)
 owns the identifier isolation, unavailable-store behavior, and runtime constraints.
 `ProviderRegistry::with_fixture(secrets)` adds the fixture when the feature is on.
@@ -291,6 +307,8 @@ backend; `http::ProviderHttp` installs that crypto provider once on first use.
 | `tests/codex_mapping.rs`         | Codex decoding: durations, categories, overspend, missing windows, unusable numbers                                |
 | `tests/claude_mapping.rs`        | Claude decoding: fixed windows, named limits, model scope, the extra-spend cap, boundaries                         |
 | `tests/opencode_go_mapping.rs`   | `OpenCode` Go decoding, including the monthly window                                                               |
+| `tests/antigravity_mapping.rs`   | Antigravity decoding: groups, shares, missing shares, weekly-only plans, unknown forms                             |
+| `tests/antigravity_program.rs`   | how Antigravity's program is found, run, stopped and cleaned up after, with a stand-in for it                      |
 | `tests/fixture_isolation.rs`     | multi-account isolation through the compiled fixture adapter                                                       |
 | `tests/platform_contract.rs`     | profile and application-data paths for all four platforms, and refusal to open a foreign platform's store          |
 | `tests/secret_store_contract.rs` | async read/write/delete and connection isolation; optional host-store identifier isolation                         |

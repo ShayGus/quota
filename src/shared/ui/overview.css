@@ -258,8 +258,20 @@
 .quota-grid {
   display: grid;
   grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
-  gap: 6px;
+  column-gap: 6px;
   margin: 8px 0 5px;
+}
+
+/* A card's rings share four rows (name, ring, reset, how long it lasts), so a
+   name that takes two lines never puts its ring lower than the others. */
+.quota-grid:not(.key-grid) > .quota-button {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+}
+
+.quota-grid:not(.key-grid) .quota-label {
+  align-self: end;
 }
 
 .quota-button {
@@ -379,11 +391,11 @@
   color: var(--muted);
   margin-top: 3px;
   line-height: 1.5;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
 .reset-label strong {
+  white-space: nowrap;
   font-weight: 600;
   color: var(--text);
 }
