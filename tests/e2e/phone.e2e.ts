@@ -291,20 +291,22 @@ describe("setting up a phone", () => {
     await world.screenshot(app.session, "phone-https-off");
     expect(tailscale.serve).toEqual({});
 
-    // An address Funnel publishes is refused even when it is the page's own.
     tailscale.connect();
+    await click(app, RETRY);
+    const { address } = await scan(app);
+    expect(address).toBe(`https://${COMPUTER}/`);
+
+    // Published later, even the page's own address is refused, and left as it is.
     const published = {
-      ...entry(443, "http://127.0.0.1:47823"),
+      ...tailscale.serve,
       AllowFunnel: { [`${COMPUTER}:443`]: true },
     };
     tailscale.serve = published;
-    await click(app, RETRY);
+    await click(app, '//button[normalize-space(.)="Cancel"]');
+    await click(app, PAIR);
     await shows(app, "is public through Tailscale Funnel");
     expect(tailscale.serve).toEqual(published);
-
-    tailscale.serve = {};
-    await click(app, RETRY);
-    expect((await scan(app)).address).toBe(`https://${COMPUTER}/`);
+    expect((await ask(tailscale.port, address, "/")).status).not.toBe(200);
     await app.stop();
   });
 
