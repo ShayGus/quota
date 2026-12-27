@@ -132,14 +132,18 @@ test.describe("popover", () => {
       .evaluateAll((rings) => rings.map((ring) => ring.getBoundingClientRect().top));
     expect(tops).toHaveLength(3);
     expect(new Set(tops).size).toBe(1);
-    const cut = await card
-      .locator(".reset-label")
-      .evaluateAll((lines) =>
-        lines
-          .filter((line) => line.scrollWidth > line.clientWidth)
-          .map((l) => l.innerHTML),
-      );
-    expect(cut).toEqual([]);
+    const outside = await card.locator(".quota-button").evaluateAll((columns) =>
+      columns.flatMap((column) => {
+        const words = document.createRange();
+        words.selectNodeContents(column.querySelector(".reset-label") ?? column);
+        const [text, box] = [
+          words.getBoundingClientRect(),
+          column.getBoundingClientRect(),
+        ];
+        return text.left < box.left || text.right > box.right ? [words.toString()] : [];
+      }),
+    );
+    expect(outside).toEqual([]);
 
     await card.getByRole("button", { name: /1 model limit/ }).click();
     await expect(card.getByText("Claude and GPT models weekly")).toBeVisible();
