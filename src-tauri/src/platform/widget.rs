@@ -19,14 +19,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use quota_contracts::CommandError;
-use quota_domain::preferences::WidgetPosition;
+use quota_domain::preferences::{IndicatorStyle, WidgetPosition};
 use tauri::menu::CheckMenuItem;
 use tauri::{AppHandle, Emitter as _, Manager, PhysicalPosition, Wry};
 
 use super::tray_anchor::Rect;
 pub use super::widget_edges::{
     MAX_WIDTH, MIN_WIDTH, WidthAnchor, clamp_width, fit_x, left_edge_after, physical_rect, snap,
-    take_anchor,
+    take_anchor, width_against_right,
 };
 use super::widget_edges::{anchor_next_fit, snapped};
 pub use super::widget_rings::{HALO_LABEL, draw_halo};
@@ -280,8 +280,9 @@ pub fn show(app: &AppHandle, saved: Option<WidgetPosition>) -> Result<(), Comman
     native
         .set_position(placed)
         .map_err(|_| failed("place_widget"))?;
-    // The window opens at its widest, and the first fit narrows it: from a
-    // saved spot that spot is the left edge, and from the corner the right one.
+    // The first fit gives the window its content's width: from a saved spot
+    // that spot is the left edge, unless the widget rested against the right
+    // side there, and from the corner the right edge stays.
     let at_saved = saved.is_some_and(|saved| saved.x == placed.x && saved.y == placed.y);
     anchor_next_fit(at_saved);
     tracing::info!(
@@ -375,6 +376,7 @@ pub fn remember(app: &AppHandle, position: PhysicalPosition<i32>) {
         let position = WidgetPosition {
             x: position.x,
             y: position.y,
+            width: size.map(|size| size.width),
         };
         if state.preferences_state.read().await.widget_position == Some(position) {
             return;
@@ -401,11 +403,20 @@ pub fn mark_programmatic(position: PhysicalPosition<i32>) {
 
 /// Whether the widget is at the spot saved as where the person left it.
 pub async fn is_on_saved_spot(state: &AppState, position: PhysicalPosition<i32>) -> bool {
-    state.preferences_state.read().await.widget_position
-        == Some(WidgetPosition {
-            x: position.x,
-            y: position.y,
-        })
+    state
+        .preferences_state
+        .read()
+        .await
+        .widget_position
+        .is_some_and(|saved| (saved.x, saved.y) == (position.x, position.y))
+}
+
+/// How wide the widget was at its saved spot when it rested there against the
+/// right side of `area`, as [`width_against_right`] has it.
+pub async fn saved_against_right(state: &AppState, area: Rect, scale: f64) -> Option<f64> {
+    let preferences = state.preferences_state.read().await;
+    let list = preferences.indicator_style == IndicatorStyle::Bar;
+    width_against_right(preferences.widget_position?, list, area, scale)
 }
 
 /// Saves the resting position an upward close restored, so a restart puts the

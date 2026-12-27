@@ -7,6 +7,17 @@ runs after an update. The GitHub release uses the same words. Each section is a
 `## version` heading and a list, in plain text. A release can't be built without a section
 for its version.
 
+## 0.1.14
+
+- The compact widget is easier to read. It shows at most two limits on a line and keeps
+  each model group's limits together, so account names have more room.
+- A limit for one model now says which period it covers, such as H Gemini for its 5-hour
+  limit and W Gemini for its weekly one.
+- Credits in the compact widget are whole numbers. Click the row for the exact balance.
+- The mini widget's background is less see-through, so small letters are easier to read.
+- A widget you left at the right side of the screen opens there again when its width
+  changes.
+
 ## 0.1.13
 
 - Google Antigravity is now available as a provider. Install Antigravity CLI 1.5.22 or

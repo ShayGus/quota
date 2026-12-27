@@ -423,7 +423,7 @@ describe("the compact list", () => {
     );
   }
 
-  const CREDITS: Measurement = {
+  const CREDITS = {
     kind: "quantity",
     value: {
       unit: { kind: "credits" },
@@ -432,7 +432,57 @@ describe("the compact list", () => {
       remaining: 62500,
       limit: null,
     },
-  };
+  } as const satisfies Measurement;
+
+  /** Each limit's label in a row, marked where it starts a line of its own. */
+  function labels(container: HTMLElement): (string | null)[] {
+    return [...container.querySelectorAll(".widget-limit")].map((limit) => {
+      const label = limit.querySelector(".widget-limit-tag")?.textContent ?? null;
+      return limit.classList.contains("starts-line") ? `/ ${String(label)}` : label;
+    });
+  }
+
+  // Source: the plan for the two-limit list. The account's own limits come
+  // first, a model group stays together, and one that doesn't fit starts a line.
+  it("keeps a model group together, after the account's own limits", async () => {
+    const group = (label: string) => ({ resource: `group ${label}`, label });
+    // Ordered by period, as the model has them: the groups are interleaved.
+    const antigravity = account(
+      "antigravity",
+      "antigravity",
+      9,
+      [
+        quotaWindow("gh", "session", percent(97), group("Gemini Models")),
+        quotaWindow("ch", "session", percent(100), group("Claude and GPT models")),
+        quotaWindow("gw", "weekly", percent(92), group("Gemini Models")),
+        quotaWindow("cw", "weekly", percent(99), group("Claude and GPT models")),
+      ],
+      { rank: 92 },
+    );
+    const { container } = list([antigravity]);
+    expect(labels(container)).toEqual(["H Gemini", "W Gemini", "H Claude", "W Claude"]);
+    fireEvent.click(screen.getByRole("button", { name: /^Google Antigravity/ }));
+    const details = await screen.findByRole("region", { name: "Google Antigravity" });
+    expect(
+      [...details.querySelectorAll(".widget-detail-value")].map((v) => v.textContent),
+    ).toEqual(["97% left", "92% left", "100% left", "99% left"]);
+  });
+
+  it("starts a line for a group that doesn't fit whole on the one before", () => {
+    const group = { resource: "group g", label: "Gemini Models" };
+    const mixed = account(
+      "mixed",
+      "antigravity",
+      9,
+      [
+        quotaWindow("gh", "session", percent(97), group),
+        quotaWindow("gw", "weekly", percent(92), group),
+        quotaWindow("m", "monthly", percent(50)),
+      ],
+      { rank: 50 },
+    );
+    expect(labels(list([mixed]).container)).toEqual(["M", "/ H Gemini", "W Gemini"]);
+  });
 
   it("has one row per account, with each limit's label and number", () => {
     const { container } = list([kimi, claude]);
@@ -483,6 +533,32 @@ describe("the compact list", () => {
     );
     const [shown] = accountsOf(codex);
     expect(shown?.rows[0]?.detail).toBe("62,500 credits");
+  });
+
+  // Source: the plan for the two-limit list. A balance never reads as more than
+  // it is, and one under 1 would read as nothing without its decimals.
+  it.each([
+    [48317.52846, "48,317", "48,317.52846 credits"],
+    [1.999, "1", "1.999 credits"],
+    [0.52846, "0.52846", "0.52846 credits"],
+  ])("lists %d credits as %s, and the details keep them exact", (left, brief, detail) => {
+    const codex = account(
+      "codex",
+      "codex",
+      9,
+      [
+        quotaWindow(
+          "c",
+          "custom",
+          { kind: "quantity", value: { ...CREDITS.value, remaining: left } },
+          { label: "Credits", role: "credit_balance", boundaryAt: null },
+        ),
+      ],
+      { unrankedReason: "no_included_allowance" },
+    );
+    const { container } = list([codex]);
+    expect(container.querySelector(".widget-value")?.textContent).toBe(brief);
+    expect(accountsOf(codex)[0]?.rows[0]?.detail).toBe(detail);
   });
 
   it("opens a row's details in full words on a click, and closes on Esc", async () => {

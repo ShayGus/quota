@@ -1,11 +1,11 @@
 /**
  * The compact list: one row per account, its name and then each limit.
  *
- * A row is its provider's icon and name, then each limit: its letter or model
- * name, its number, and a thin gauge under
- * it when there is a share to draw. The limits stand in columns of one width,
- * so every row's first limit starts at the same point, as wide as the widest
- * limit needs. The window is as wide as that and no wider, and stays that wide
+ * A row is its provider's icon and name, then each limit: its period's letter,
+ * its model's name when it is one model's, its number, and a thin gauge under it
+ * when there is a share to draw. A line holds at most two limits, and one model
+ * group's stay together on it. The limits stand in columns of one width, so every
+ * row's first limit starts at the same point, as wide as the widest limit needs. The window is as wide as that and no wider, and stays that wide
  * when details open.
  *
  * A still click opens the row's details under it, in full words, with its
@@ -30,7 +30,7 @@ import { launch } from "../../shared/ipc/report";
 import type { FitWidget } from "../../shared/ipc/widget";
 import { Icon } from "../../shared/ui/Icon";
 import { ProviderMark } from "../../shared/ui/ProviderMark";
-import type { WidgetAccount, WidgetRow } from "./model";
+import { LETTERS, type WidgetAccount, type WidgetRow } from "./model";
 import { periodClass } from "./Rings";
 import { reconnectLineOf, type ReconnectAsk, type ReconnectLine } from "./RingStrip";
 import { useWidgetChrome } from "./Widget";
@@ -45,7 +45,7 @@ const DETAILS_RECONNECT = 34;
 const ROOM_GAP = 8;
 
 /** The most limits on one line; an account with more goes on to another. */
-const MAX_COLUMNS = 4;
+const MAX_COLUMNS = 2;
 
 /** The page's class while the rows must hold their place at the window's bottom. */
 const GROWS_UP = "widget-grows-up";
@@ -229,8 +229,12 @@ export function CompactList({
             </span>
             <span className="widget-row-limits">
               {account.numbers ? (
-                account.rows.map((row) => (
-                  <Limit key={`${row.name}:${row.tag}`} row={row} />
+                lined(account.rows, columns).map(({ row, startsLine }) => (
+                  <Limit
+                    key={`${row.name}:${row.tag}`}
+                    row={row}
+                    startsLine={startsLine}
+                  />
                 ))
               ) : (
                 <span className="widget-row-status">
@@ -296,14 +300,59 @@ function toneClass(row: WidgetRow): string {
   return row.tone === "period" ? periodClass(row.period) : `tone-${row.tone}`;
 }
 
+/**
+ * An account's limits in the list's order, and which of them start a line: the
+ * account's own allowances, then each model group's, then money. A group that
+ * doesn't fit whole on the line so far starts the next one.
+ */
+function lined(
+  rows: readonly WidgetRow[],
+  columns: number,
+): readonly { readonly row: WidgetRow; readonly startsLine: boolean }[] {
+  const groups = new Map<string, WidgetRow[]>();
+  for (const row of rows) {
+    if (row.group !== null) {
+      groups.set(row.group, [...(groups.get(row.group) ?? []), row]);
+    }
+  }
+  const alone = (tone: WidgetRow["tone"]): WidgetRow[][] =>
+    rows.filter((row) => row.tone === tone).map((row) => [row]);
+  let used = 0;
+  return [...alone("period"), ...groups.values(), ...alone("money")].flatMap((group) => {
+    const startsLine = used > 0 && used + group.length > columns;
+    used = ((startsLine ? 0 : used) + group.length) % columns;
+    return group.map((row, index) => ({ row, startsLine: startsLine && index === 0 }));
+  });
+}
+
 /** One limit in a row: its label, its number, and a gauge when it has a share. */
-function Limit({ row }: { readonly row: WidgetRow }): JSX.Element {
+function Limit({
+  row,
+  startsLine,
+}: {
+  readonly row: WidgetRow;
+  readonly startsLine: boolean;
+}): JSX.Element {
+  // A model's name says nothing of its period, so its letter goes before it.
+  const letter =
+    row.group === null || row.period === "custom" ? null : LETTERS[row.period];
   return (
-    <span className={`widget-limit ${toneClass(row)}${row.low ? " low" : ""}`}>
-      <span className="widget-limit-tag">{row.tag}</span>
+    <span
+      className={`widget-limit ${toneClass(row)}${row.low ? " low" : ""}${startsLine ? " starts-line" : ""}`}
+    >
+      <span className="widget-limit-tag">
+        {letter === null ? null : (
+          <span className={`widget-limit-letter ${periodClass(row.period)}`}>
+            {`${letter} `}
+          </span>
+        )}
+        {row.tag}
+      </span>
       <span className="widget-value">{row.brief}</span>
       {row.kind === "share" && row.fraction !== null ? (
-        <span className="widget-limit-gauge">
+        <span
+          className={`widget-limit-gauge${letter === null ? "" : ` ${periodClass(row.period)}`}`}
+        >
           <span style={{ width: `${String(row.fraction * 100)}%` }} />
         </span>
       ) : null}
@@ -358,7 +407,7 @@ function Details({
           </button>
         </div>
       )}
-      {account.rows.map((row) => (
+      {lined(account.rows, MAX_COLUMNS).map(({ row }) => (
         <div className={`widget-detail ${toneClass(row)}`} key={`${row.name}:${row.tag}`}>
           <span className="widget-detail-name">
             <span className="widget-detail-dot" />

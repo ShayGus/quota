@@ -10,6 +10,10 @@ const fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
     }
 }
 
+const fn spot(x: i32, y: i32) -> WidgetPosition {
+    WidgetPosition { x, y, width: None }
+}
+
 const MAIN: Rect = rect(0.0, 0.0, 1920.0, 1080.0);
 const MAIN_WORK_AREA: Rect = rect(0.0, 0.0, 1920.0, 1032.0);
 const LEFT: Rect = rect(-2560.0, -200.0, 2560.0, 1440.0);
@@ -25,12 +29,12 @@ fn a_first_run_puts_the_widget_in_the_top_right_corner() {
 
 #[test]
 fn a_saved_position_on_any_screen_is_kept_exactly() {
-    let saved = WidgetPosition { x: -1800, y: 40 };
+    let saved = spot(-1800, 40);
     assert_eq!(
         place(Some(saved), SIZE, &[MAIN, LEFT], MAIN_WORK_AREA, 24.0),
         (-1800.0, 40.0)
     );
-    let edge = WidgetPosition { x: 1700, y: 900 };
+    let edge = spot(1700, 900);
     assert_eq!(
         place(Some(edge), SIZE, &[MAIN], MAIN_WORK_AREA, 24.0),
         (1700.0, 900.0)
@@ -39,7 +43,7 @@ fn a_saved_position_on_any_screen_is_kept_exactly() {
 
 #[test]
 fn a_position_on_a_screen_that_is_gone_falls_back_to_the_corner() {
-    let saved = WidgetPosition { x: -1800, y: 40 };
+    let saved = spot(-1800, 40);
     assert_eq!(
         place(Some(saved), SIZE, &[MAIN], MAIN_WORK_AREA, 24.0),
         (1501.0, 24.0)
@@ -48,7 +52,7 @@ fn a_position_on_a_screen_that_is_gone_falls_back_to_the_corner() {
 
 #[test]
 fn a_widget_whose_top_edge_is_off_screen_falls_back_to_the_corner() {
-    let above = WidgetPosition { x: 400, y: -100 };
+    let above = spot(400, -100);
     assert_eq!(
         place(Some(above), SIZE, &[MAIN], MAIN_WORK_AREA, 24.0),
         (1501.0, 24.0)
@@ -314,6 +318,50 @@ fn a_widget_away_from_the_right_keeps_its_left_edge() {
 #[test]
 fn a_widening_widget_is_kept_on_its_screen() {
     assert_left(WidthAnchor::Left, 1700.0, 197.0, 316.0, 1604.0);
+}
+
+/// Where a widget saved at `saved` opens on a 1920 px wide screen, once its
+/// content is `width` wide: the two steps `fit_widget` takes.
+fn reopened(saved: WidgetPosition, list: bool, width: f64) -> i32 {
+    let (anchor, from) = width_against_right(saved, list, SNAP_AREA, 1.0)
+        .map_or((WidthAnchor::Left, WIDTH), |from| {
+            (WidthAnchor::Right, from)
+        });
+    left_edge_after(anchor, saved.x, from, width, SNAP_AREA, 1.0)
+}
+
+// Source: the ask that a 400 px widget left touching the right side still
+// touches it the first time it opens narrower, after the update.
+#[test]
+fn a_400_px_list_left_at_the_right_opens_there_narrower_after_the_update() {
+    // Snapped 8 px from the right: 1920 - 8 - 400, then 1920 - 8 - 323.
+    assert_eq!(reopened(spot(1512, 200), true, 323.0), 1589);
+}
+
+#[test]
+fn a_list_left_away_from_the_right_opens_at_its_left_edge_after_the_update() {
+    assert_eq!(reopened(spot(1400, 200), true, 323.0), 1400);
+}
+
+#[test]
+fn a_ring_strip_from_before_the_update_is_not_taken_for_a_wide_list() {
+    assert_eq!(reopened(spot(1512, 200), false, 316.0), 1512);
+}
+
+#[test]
+fn a_spot_saved_with_its_width_keeps_the_side_it_rested_on() {
+    let at_right = WidgetPosition {
+        width: Some(323),
+        ..spot(1589, 200)
+    };
+    assert_eq!(reopened(at_right, true, 280.0), 1632);
+    assert_eq!(reopened(at_right, true, 360.0), 1552);
+    // A narrow widget whose left edge is where a 400 px one's would be.
+    let elsewhere = WidgetPosition {
+        width: Some(200),
+        ..spot(1512, 200)
+    };
+    assert_eq!(reopened(elsewhere, true, 180.0), 1512);
 }
 
 #[test]

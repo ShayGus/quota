@@ -186,7 +186,7 @@ fn check(app: &AppHandle) {
             rect_of(area.position, area.size)
         })
         .collect();
-    let saved = saved.map(|WidgetPosition { x, y }| (f64::from(x), f64::from(y)));
+    let saved = saved.map(|WidgetPosition { x, y, .. }| (f64::from(x), f64::from(y)));
     let Some((x, y)) = resettle(window, saved, &screens, &areas) else {
         return;
     };

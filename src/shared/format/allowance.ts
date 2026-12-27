@@ -198,7 +198,7 @@ function formatMoney(minor: number, scale: number): string {
  * The precision only limits the places: a provider can pad a whole count with
  * zeros, and 62500.000000000 credits reads as 62,500.
  */
-function formatNumber(value: number, precision: number): string {
+export function formatNumber(value: number, precision: number): string {
   const places =
     Number.isInteger(precision) && precision >= 0 ? Math.min(precision, 9) : 0;
   // Grouped, so a large count reads at a glance: 62,500 rather than 62500.

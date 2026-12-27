@@ -4,6 +4,7 @@
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
+use quota_domain::preferences::WidgetPosition;
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
 use super::tray_anchor::Rect;
@@ -82,6 +83,28 @@ pub fn fit_x(anchor: WidthAnchor, x: f64, current: f64, width: f64, area: Rect, 
     }
 }
 
+/// How wide the widget was at its `saved` spot, in physical pixels, when its
+/// right edge rested against the area's there: that edge is then the one to keep
+/// when it opens at another width. `None` when it rested elsewhere.
+///
+/// A spot saved before widths were has none. The `list` was then as wide as it
+/// gets with several limits a row, so it is taken as that wide; the ring strip
+/// never changes its width, so its left edge says enough.
+#[must_use]
+pub fn width_against_right(
+    saved: WidgetPosition,
+    list: bool,
+    area: Rect,
+    scale: f64,
+) -> Option<f64> {
+    let width = saved
+        .width
+        .map(f64::from)
+        .or_else(|| list.then_some(MAX_WIDTH * scale))?;
+    let gap = area.x + area.width - (f64::from(saved.x) + width);
+    (gap.abs() < SNAP_REACH * scale).then_some(width)
+}
+
 /// The width the renderer asked for, inside what the widget can be.
 #[must_use]
 pub fn clamp_width(content: f64) -> f64 {
@@ -107,7 +130,7 @@ pub fn take_anchor() -> WidthAnchor {
 pub fn left_edge_after(
     anchor: WidthAnchor,
     x: i32,
-    current: u32,
+    current: f64,
     width: f64,
     area: Rect,
     scale: f64,
@@ -115,7 +138,7 @@ pub fn left_edge_after(
     let left = fit_x(
         anchor,
         f64::from(x),
-        f64::from(current),
+        current,
         width,
         area,
         SNAP_REACH * scale,

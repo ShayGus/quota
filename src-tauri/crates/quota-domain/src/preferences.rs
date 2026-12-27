@@ -74,14 +74,18 @@ pub enum AppView {
     Widget,
 }
 
-/// Where the mini widget was last left: its top-left corner in physical
-/// screen pixels, which is what the system reports and accepts.
+/// Where the mini widget was last left: its top-left corner and its width in
+/// physical screen pixels, which is what the system reports and accepts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct WidgetPosition {
     /// Pixels from the left of the virtual desktop.
     pub x: i32,
     /// Pixels from the top of the virtual desktop.
     pub y: i32,
+    /// How wide the widget was there, which says where its right edge was. A
+    /// spot saved before the width was has none.
+    #[serde(default)]
+    pub width: Option<u32>,
 }
 
 /// What happens at login.
@@ -369,13 +373,30 @@ mod tests {
     fn the_view_and_the_widget_position_survive_a_round_trip() {
         let saved = PresentationPreferences {
             view: AppView::Widget,
-            widget_position: Some(WidgetPosition { x: -1600, y: 240 }),
+            widget_position: Some(WidgetPosition {
+                x: -1600,
+                y: 240,
+                width: Some(323),
+            }),
             ..PresentationPreferences::default()
         };
         let json = serde_json::to_string(&saved).unwrap();
         assert!(json.contains("\"view\":\"widget\""));
         let restored: PresentationPreferences = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, saved);
+    }
+
+    #[test]
+    fn a_widget_position_from_before_its_width_was_saved_is_kept() {
+        let restored: WidgetPosition = serde_json::from_str(r#"{"x":1512,"y":240}"#).unwrap();
+        assert_eq!(
+            restored,
+            WidgetPosition {
+                x: 1512,
+                y: 240,
+                width: None,
+            }
+        );
     }
 
     #[test]
