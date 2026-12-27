@@ -30,9 +30,9 @@ pub use events::{
     SnapshotUpdatedPayload,
 };
 pub use phone::{
-    PairedPhone, PhoneAccount, PhoneGroup, PhoneGroupMembership, PhoneOrder, PhonePage,
-    PhonePageSettings, PhonePageState, PhonePageStatus, PhonePairing, PhonePairingCode,
-    PhoneProblem, PhoneWindow, TailscalePage,
+    PairedPhone, PhoneAccount, PhoneAddress, PhoneAddressKind, PhoneGroup, PhoneGroupMembership,
+    PhoneOrder, PhonePage, PhonePageSettings, PhonePageState, PhonePageStatus, PhonePairingCode,
+    PhoneWindow,
 };
 pub use preferences::{NotificationPolicy, NotificationThresholds, Preferences, PrivacyPolicy};
 pub use refs::{AccountRef, AttemptRef, ConnectionRef};

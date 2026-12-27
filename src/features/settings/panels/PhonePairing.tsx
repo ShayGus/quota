@@ -1,30 +1,78 @@
 /**
- * What stands under the Phone page switch while a phone is being paired: the
- * QR code beside its one-time code, or what keeps a phone from the page.
+ * What stands under the Phone page switch while a phone is being paired: which
+ * of the computer's addresses the phone will open, then that address as a QR
+ * code beside its one-time code.
  */
-import type { JSX, ReactNode } from "react";
+import { useEffect, useRef, type JSX, type ReactNode } from "react";
 
 import type {
+  PhoneAddress,
+  PhoneAddressKind,
   PhonePairingCode,
-  PhoneProblem,
-  TailscalePage,
 } from "../../../generated/bindings";
 import { instantOf } from "../../../shared/format/duration";
 import { QrCode } from "./QrCode";
 
-/** Lets Quota set up Tailscale on Linux. The host copies the same words. */
-const PERMISSION_COMMAND = "sudo tailscale set --operator=$USER";
+const PLACES: Record<PhoneAddressKind, { readonly name: string; readonly for: string }> =
+  {
+    local_network: {
+      name: "Local network",
+      for: "For a phone on the same Wi-Fi. Not encrypted.",
+    },
+    tailscale_name: {
+      name: "Tailscale name",
+      for: "For a phone with Tailscale on, anywhere.",
+    },
+    tailscale_address: {
+      name: "Tailscale address",
+      for: "The same, if the name does not open.",
+    },
+    own: { name: "Your own address", for: "The one you entered below." },
+  };
 
-/** Where to scan, and what to type there, while a phone may use the code. */
+/** The question the QR code answers: where the phone will open the page. */
+export function AddressChoice({
+  addresses,
+  picked,
+  onPick,
+}: {
+  readonly addresses: readonly PhoneAddress[];
+  readonly picked: PhoneAddress | null;
+  readonly onPick: (address: PhoneAddress) => void;
+}): JSX.Element {
+  return (
+    <fieldset className="phone-places">
+      <legend>Where will your phone open the page?</legend>
+      {addresses.map((address) => (
+        <label key={address.url}>
+          <input
+            type="radio"
+            name="phone-address"
+            checked={address.url === picked?.url}
+            onChange={() => {
+              onPick(address);
+            }}
+          />
+          <span>
+            <strong>{PLACES[address.kind].name}</strong>
+            <span className="phone-address">{address.url.replace(/\/$/, "")}</span>
+            <span>{PLACES[address.kind].for}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/** What to scan, and what to type there, while a phone may use the code. */
 export function PairingCode({
+  address,
   code,
-  onTailscale,
   now,
   onCancel,
 }: {
+  readonly address: PhoneAddress;
   readonly code: PhonePairingCode;
-  /** Whether the phone needs Tailscale, not another private network. */
-  readonly onTailscale: boolean;
   readonly now: number;
   readonly onCancel: () => void;
 }): JSX.Element {
@@ -33,18 +81,17 @@ export function PairingCode({
     // Not rounded up: the window's clock ticks, so it can trail the host's.
     Math.round(((instantOf(code.expires_at) ?? now) - now) / 60_000),
   );
+  const shown = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // It opens under the question, below the edge of a window of usual height.
+    shown.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   return (
-    <div className="phone-pair" role="status">
-      <div>
-        <QrCode address={code.address} />
-        <p className="phone-address">
-          {code.address.replace(/^https:\/\//, "").replace(/\/$/, "")}
-        </p>
-      </div>
+    <div className="phone-pair" role="status" ref={shown}>
+      <QrCode address={address.url} />
       <div className="phone-steps">
         <div>
           <strong>1. Scan this with your phone&apos;s camera</strong>
-          {onTailscale ? <p>Tailscale must be on, on your phone too.</p> : null}
         </div>
         <div>
           <strong>2. Type this code on the page that opens</strong>
@@ -65,119 +112,23 @@ export function PairingCode({
   );
 }
 
-/** What is missing or refused, in place of the QR code, and the way on. */
-export function PairingProblem({
-  problem,
-  onRetry,
-  onOpen,
-  onCopy,
-}: {
-  readonly problem: PhoneProblem;
-  readonly onRetry: () => void;
-  readonly onOpen: (page: TailscalePage) => void;
-  readonly onCopy: () => void;
-}): JSX.Element {
-  const retry = (primary: boolean): JSX.Element => (
-    <button
-      type="button"
-      className={primary ? "button primary" : "button"}
-      onClick={onRetry}
-    >
-      Try again
-    </button>
-  );
-  const open = (page: TailscalePage, label: string): JSX.Element => (
-    <button
-      type="button"
-      className="button primary"
-      onClick={() => {
-        onOpen(page);
-      }}
-    >
-      {label}
-    </button>
-  );
-  switch (problem.kind) {
-    case "tailscale_missing":
-      return (
-        <Notice
-          title="Quota needs Tailscale to reach your phone"
-          actions={
-            <>
-              {open("download", "Get Tailscale")}
-              {retry(false)}
-            </>
-          }
-        >
-          <p>
-            Install it on this computer and on your phone, and sign in to both with the
-            same account. It has a free personal plan.
-          </p>
-        </Notice>
-      );
-    case "tailscale_disconnected":
-      return (
-        <Notice title="Tailscale is not connected on this computer" actions={retry(true)}>
-          <p>Open Tailscale and sign in, then try again.</p>
-        </Notice>
-      );
-    case "https_off":
-      return (
-        <Notice
-          title="Your Tailscale network needs HTTPS turned on"
-          actions={
-            <>
-              {open("https_settings", "Open Tailscale's settings")}
-              {retry(false)}
-            </>
-          }
-        >
-          <p>
-            You do this once. It puts your computer&apos;s name, not the page, on a public
-            list of certificates.
-          </p>
-        </Notice>
-      );
-    case "not_permitted":
-      return (
-        <Notice
-          title="Tailscale does not let Quota set this up"
-          actions={
-            <>
-              {retry(true)}
-              <button type="button" className="button" onClick={onCopy}>
-                Copy
-              </button>
-            </>
-          }
-        >
-          <p>Run this once in a terminal, then try again.</p>
-          <code>{PERMISSION_COMMAND}</code>
-        </Notice>
-      );
-    case "no_address":
-      return (
-        <Notice title="Quota could not get a private address" actions={retry(true)}>
-          <p>{problem.reason}</p>
-        </Notice>
-      );
-  }
-}
-
-function Notice({
+/** What keeps every phone from the page, in place of the question. */
+export function Notice({
   title,
   children,
-  actions,
+  onRetry,
 }: {
   readonly title: string;
   readonly children: ReactNode;
-  readonly actions: ReactNode;
+  readonly onRetry: () => void;
 }): JSX.Element {
   return (
     <div className="phone-notice" role="status">
       <strong>{title}</strong>
-      {children}
-      <div className="button-row">{actions}</div>
+      <p>{children}</p>
+      <button type="button" className="button" onClick={onRetry}>
+        Try again
+      </button>
     </div>
   );
 }

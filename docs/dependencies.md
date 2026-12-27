@@ -88,13 +88,9 @@ empty home each run gets, and `semver`, for the program's version, were already 
 
 The host depends on `ring` directly from 27 December 2026, for the phone page's random
 keys and their SHA-256 hashes, and turns on Tokio's `net`, `io-util` and `rt-multi-thread`
-features for its loopback listener. No new package entered the graph: both were already
-resolved.
-
-The host depends on the workspace's `reqwest` directly from 27 December 2026, to open the
-phone page's own address before it is shown, and turns on Tokio's `process` feature to run
-Tailscale's program. No new package entered the graph. It uses the rustls provider
-`quota-providers` installs, so the certificate is checked against the same roots.
+features for its listener. The same day it turned on Tokio's `process` feature, to ask
+Tailscale's program for this computer's name. No new package entered the graph: both were
+already resolved.
 
 `libsqlite3-sys` is transitive through `sqlx-sqlite`; the linked engine version must be
 recorded from the shipping artifact at release (spec 13.6), rather than inferred from the

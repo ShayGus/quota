@@ -1,29 +1,27 @@
 /**
  * The phone page's settings.
  *
- * The page is off until the person turns it on. That is all it takes: the host
- * finds this computer's private address, sets it up and opens it, and the panel
- * shows it as a QR code beside a one-time code. The code is shown once, here,
- * and disappears when a phone uses it.
+ * The page is off until the person turns it on. The host then answers on every
+ * network the computer is on, and the panel asks which of its addresses the
+ * phone will open, and shows that one as a QR code beside a one-time code. The
+ * code is shown once, here, and disappears when a phone uses it.
  */
 import { useCallback, useEffect, useRef, useState, type JSX } from "react";
 
 import type {
   PairedPhone,
+  PhoneAddress,
   PhonePageSettings,
   PhonePageStatus,
-  PhonePairing,
   PhonePairingCode,
-  PhoneProblem,
   Preferences,
-  TailscalePage,
 } from "../../../generated/bindings";
 import { formatAge, instantOf } from "../../../shared/format/duration";
 import { launch } from "../../../shared/ipc/report";
 import { Dialog } from "../../../shared/ui/Dialog";
 import { SettingRow, SettingsTitle, Switch } from "../Primitives";
-import { LoginLimit, OtherNetwork } from "./PhoneNetwork";
-import { PairingCode, PairingProblem } from "./PhonePairing";
+import { LoginLimit, OtherAddress } from "./PhoneNetwork";
+import { AddressChoice, Notice, PairingCode } from "./PhonePairing";
 
 /** How often the panel asks whether a phone has used the code on screen. */
 export const PAIRING_POLL_MS = 2000;
@@ -33,21 +31,23 @@ export interface PhoneActions {
   readonly read: () => Promise<PhonePageStatus | null>;
   /** Answers the new status, or the words for why the settings were refused. */
   readonly save: (settings: PhonePageSettings) => Promise<PhonePageStatus | string>;
-  /** Sets up and opens the page's address, then answers with a code for it. */
-  readonly startPairing: () => Promise<PhonePairing | null>;
+  readonly addresses: () => Promise<readonly PhoneAddress[] | null>;
+  readonly startPairing: () => Promise<PhonePairingCode | null>;
   readonly cancelPairing: () => Promise<boolean>;
   readonly remove: (phoneId: string) => Promise<PhonePageStatus | null>;
   readonly removeLimit: () => Promise<PhonePageStatus | null>;
-  readonly openTailscale: (page: TailscalePage) => Promise<boolean>;
-  readonly copyCommand: () => Promise<boolean>;
 }
 
 /** What stands between the switch and the paired phones. */
 type Step =
   | { readonly kind: "idle" }
-  | { readonly kind: "checking" }
-  | { readonly kind: "code"; readonly code: PhonePairingCode }
-  | { readonly kind: "problem"; readonly problem: PhoneProblem };
+  | { readonly kind: "looking" }
+  | {
+      readonly kind: "asking";
+      readonly addresses: readonly PhoneAddress[];
+      readonly picked: PhoneAddress | null;
+      readonly code: PhonePairingCode | null;
+    };
 
 const IDLE: Step = { kind: "idle" };
 
@@ -72,7 +72,7 @@ export function PhonePanel({
   const [saves, setSaves] = useState(0);
   /** Counts what the person started, so an answer to something older is dropped. */
   const attempt = useRef(0);
-  const shown = step.kind === "code";
+  const shown = step.kind === "asking" && step.code !== null;
 
   const receive = useCallback((asked: number, next: PhonePageStatus | null): void => {
     if (next === null || asked !== attempt.current) {
@@ -81,7 +81,9 @@ export function PhonePanel({
     setStatus(next);
     // The host forgets a code once it is used, spent, or too old.
     if (next.pairing_expires_at === null) {
-      setStep((current) => (current.kind === "code" ? IDLE : current));
+      setStep((current) =>
+        current.kind === "asking" && current.code !== null ? IDLE : current,
+      );
     }
   }, []);
 
@@ -101,22 +103,37 @@ export function PhonePanel({
     };
   }, [actions, receive, shown]);
 
-  const pair = async (): Promise<void> => {
+  const ask = async (): Promise<void> => {
     const mine = ++attempt.current;
-    setStep({ kind: "checking" });
-    const answer = await actions.startPairing();
-    if (mine !== attempt.current) {
+    setStep({ kind: "looking" });
+    const addresses = await actions.addresses();
+    if (mine === attempt.current) {
+      setStep(
+        addresses === null
+          ? IDLE
+          : { kind: "asking", addresses, picked: null, code: null },
+      );
+    }
+  };
+
+  const pick = async (address: PhoneAddress): Promise<void> => {
+    if (step.kind !== "asking") {
       return;
     }
-    if (answer?.kind === "ready") {
-      setStep({ kind: "code", code: answer.value });
+    setStep({ ...step, picked: address });
+    // The code says nothing about the address, so another pick keeps it.
+    if (step.picked !== null) {
       return;
     }
-    setStep(
-      answer?.kind === "not_ready" ? { kind: "problem", problem: answer.value } : IDLE,
-    );
-    // Setting up can move the page to another port even when it goes no further.
-    receive(mine, await actions.read());
+    const mine = ++attempt.current;
+    const code = await actions.startPairing();
+    if (mine === attempt.current) {
+      setStep((current) =>
+        current.kind !== "asking"
+          ? current
+          : { ...current, code, picked: code === null ? null : current.picked },
+      );
+    }
   };
 
   const save = async (settings: PhonePageSettings, by: Refusal["by"]): Promise<void> => {
@@ -134,8 +151,8 @@ export function PhonePanel({
     setSaves((count) => count + 1);
     // Saving withdraws a code still waiting.
     setStep(IDLE);
-    if (answer.settings.enabled) {
-      await pair();
+    if (answer.state.kind === "serving") {
+      await ask();
     }
   };
 
@@ -155,14 +172,7 @@ export function PhonePanel({
 
   const settings = status?.settings;
   const on = settings?.enabled === true;
-  // A page left on whose port is taken says so without being asked.
-  const current: Step =
-    step.kind === "idle" && status?.state.kind === "failed"
-      ? {
-          kind: "problem",
-          problem: { kind: "no_address", reason: status.state.reason },
-        }
-      : step;
+  const limited = status !== null && status.tailscale_login !== null;
 
   return (
     <>
@@ -174,7 +184,7 @@ export function PhonePanel({
         <>
           <SettingRow
             label="Phone page"
-            description="A read-only page, carried by Tailscale. Only the phones you pair can open it."
+            description="A read-only page on the networks this computer is on. Only the phones you pair can see your accounts."
             control={
               <Switch
                 checked={on}
@@ -190,6 +200,8 @@ export function PhonePanel({
               login={status.tailscale_login}
               hidden={preferences.privacy.alias_mode === "stable_aliases"}
               onRemove={() => {
+                // The addresses on screen leave out those the limit rules out.
+                cancel();
                 keep(actions.removeLimit());
               }}
             />
@@ -199,42 +211,64 @@ export function PhonePanel({
               {refused.reason}
             </p>
           ) : null}
-          {!on ? null : current.kind === "checking" ? (
-            <p className="phone-checking" role="status">
-              Getting your private address from Tailscale
-            </p>
-          ) : current.kind === "code" ? (
-            <PairingCode
-              code={current.code}
-              onTailscale={settings.host_names.length === 0}
-              now={now}
-              onCancel={cancel}
-            />
-          ) : current.kind === "problem" ? (
-            <PairingProblem
-              problem={current.problem}
+          {!on ? null : status.state.kind === "failed" ? (
+            <Notice
+              title="Quota could not open the page"
               onRetry={() => {
-                launch(pair());
+                launch(save(settings, "switch"));
               }}
-              onOpen={(page) => {
-                launch(actions.openTailscale(page));
-              }}
-              onCopy={() => {
-                launch(actions.copyCommand());
-              }}
-            />
-          ) : (
+            >
+              {status.state.reason}
+            </Notice>
+          ) : step.kind === "looking" ? (
+            <p className="phone-looking" role="status">
+              Finding this computer&apos;s addresses
+            </p>
+          ) : step.kind === "idle" ? (
             <div className="phone-idle">
               <button
                 type="button"
                 className="button"
                 onClick={() => {
-                  launch(pair());
+                  launch(ask());
                 }}
               >
                 Pair a phone
               </button>
             </div>
+          ) : step.addresses.length === 0 ? (
+            <Notice
+              title={
+                limited
+                  ? "The limit keeps every phone out"
+                  : "This computer is not on a network"
+              }
+              onRetry={() => {
+                launch(ask());
+              }}
+            >
+              {limited
+                ? "Quota can check a Tailscale account only at an address Tailscale Serve carries. Remove the limit to use this computer's own addresses."
+                : "Connect it to Wi-Fi, a cable or Tailscale, then try again."}
+            </Notice>
+          ) : (
+            <>
+              <AddressChoice
+                addresses={step.addresses}
+                picked={step.picked}
+                onPick={(address) => {
+                  launch(pick(address));
+                }}
+              />
+              {step.picked === null || step.code === null ? null : (
+                <PairingCode
+                  address={step.picked}
+                  code={step.code}
+                  now={now}
+                  onCancel={cancel}
+                />
+              )}
+            </>
           )}
           <Phones
             phones={status.phones}
@@ -243,8 +277,8 @@ export function PhonePanel({
               keep(actions.remove(phoneId));
             }}
           />
-          {on && current.kind !== "checking" ? (
-            <OtherNetwork
+          {on ? (
+            <OtherAddress
               // Every save shows what the host kept, and so does a port the
               // host moved to by itself.
               key={`${String(saves)}:${String(settings.port)}`}
@@ -312,8 +346,8 @@ function Phones({
           }}
         >
           <p>
-            It will no longer open the page. The last page it kept is deleted when it next
-            reaches this computer.
+            It will no longer open the page. If it kept the last page, that is deleted
+            when it next reaches this computer.
           </p>
         </Dialog>
       )}

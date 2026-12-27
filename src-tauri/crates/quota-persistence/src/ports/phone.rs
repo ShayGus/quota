@@ -28,8 +28,7 @@ impl SqlitePhonePageAdapter {
 
     async fn read_config(&self) -> PersistenceResult<Option<PhonePageConfig>> {
         let row = sqlx::query(
-            "SELECT enabled, port, host_names_json, tailscale_login, tailscale_address \
-             FROM phone_page WHERE id = 1",
+            "SELECT enabled, port, host_names_json, tailscale_login FROM phone_page WHERE id = 1",
         )
         .fetch_optional(self.repositories.pool())
         .await
@@ -42,7 +41,6 @@ impl SqlitePhonePageAdapter {
                 port: u16::try_from(port).map_err(|_| rejected("port"))?,
                 host_names: serde_json::from_str(&names).map_err(|_| rejected("host names"))?,
                 tailscale_login: row.try_get("tailscale_login").table(SETTINGS)?,
-                tailscale_address: row.try_get("tailscale_address").table(SETTINGS)?,
             })
         })
         .transpose()
@@ -50,21 +48,18 @@ impl SqlitePhonePageAdapter {
 
     async fn write_config(&self, config: &PhonePageConfig) -> PersistenceResult<()> {
         sqlx::query(
-            "INSERT INTO phone_page \
-              (id, enabled, port, host_names_json, tailscale_login, tailscale_address) \
-             VALUES (1, ?, ?, ?, ?, ?) \
+            "INSERT INTO phone_page (id, enabled, port, host_names_json, tailscale_login) \
+             VALUES (1, ?, ?, ?, ?) \
              ON CONFLICT (id) DO UPDATE SET \
               enabled = excluded.enabled, \
               port = excluded.port, \
               host_names_json = excluded.host_names_json, \
-              tailscale_login = excluded.tailscale_login, \
-              tailscale_address = excluded.tailscale_address",
+              tailscale_login = excluded.tailscale_login",
         )
         .bind(config.enabled)
         .bind(i64::from(config.port))
         .bind(codec::json(&config.host_names, SETTINGS)?)
         .bind(config.tailscale_login.as_deref())
-        .bind(config.tailscale_address.as_deref())
         .execute(self.repositories.pool())
         .await
         .table(SETTINGS)

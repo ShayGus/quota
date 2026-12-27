@@ -28,10 +28,9 @@ import type {
   CommandError,
   ConnectionProgress,
   MonitoringState,
+  PhoneAddress,
   PhonePageSettings,
   PhonePageStatus,
-  PhonePairing,
-  PhoneProblem,
   OverviewWindowState,
   Preferences,
   RegisteredProvider,
@@ -82,12 +81,12 @@ export interface FakeConfig {
   /** The phone page's status; never set up unless a test says otherwise. */
   readonly phonePage?: PhonePageStatus;
   /**
-   * What keeps a phone from the page, one for each attempt to pair. Once they
-   * are used up, the address works.
+   * The addresses each look finds, the last one repeated. A typed address is
+   * added to them.
    */
-  readonly phoneProblems?: readonly PhoneProblem[];
-  /** Leaves each address check waiting until `finishPhoneCheck`. */
-  readonly holdPhoneCheck?: boolean;
+  readonly phoneAddresses?: readonly (readonly PhoneAddress[])[];
+  /** Leaves each look for addresses waiting until `finishPhoneLook`. */
+  readonly holdPhoneLook?: boolean;
   /** Every token count kept; none unless a test says otherwise. */
   readonly tokenReadings?: readonly TokenReading[];
   /** The token settings; no log is read unless a test says otherwise. */
@@ -115,8 +114,8 @@ export interface FakeHandle {
   state: () => { snapshot: AppSnapshot; preferences: Preferences };
   /** A phone uses the code on screen, as the host's page would record it. */
   redeemPhoneCode: () => void;
-  /** Lets a held address check end. */
-  finishPhoneCheck: () => void;
+  /** Lets the oldest held look for addresses end. */
+  finishPhoneLook: () => void;
   /** Lets a started install end, the way the script says it ends. */
   finishUpdate: () => void;
 }
@@ -211,9 +210,9 @@ export function installFakeBackend(config: FakeConfig): void {
       phones: [],
     },
   );
-  const phoneProblems = [...(config.phoneProblems ?? [])];
-  /** Address checks still waiting, the oldest first. */
-  const phoneChecks: (() => void)[] = [];
+  const phoneAddresses = [...(config.phoneAddresses ?? [])];
+  /** Looks for addresses still waiting, the oldest first. */
+  const phoneLooks: (() => void)[] = [];
   let tokenSettings: TokenSettings = structuredClone(
     config.tokenSettings ?? {
       logs_enabled: false,
@@ -321,26 +320,14 @@ export function installFakeBackend(config: FakeConfig): void {
   };
 
   // The three host commands a settings write may also reach through a plugin.
-  const pairPhone = (): PhonePairing => {
-    const problem = phoneProblems.shift();
-    if (problem !== undefined) {
-      return { kind: "not_ready", value: problem };
-    }
-    const expiresAt = new Date(Date.now() + 600_000).toISOString();
-    phonePage = {
-      ...phonePage,
-      state: { kind: "serving" },
-      pairing_expires_at: expiresAt,
-    };
-    const address = phonePage.settings.host_names[0] ?? "my-computer.example.ts.net";
-    return {
-      kind: "ready",
-      value: {
-        address: `https://${address}/`,
-        code: "40718256",
-        expires_at: expiresAt,
-      },
-    };
+  const lookForAddresses = (): PhoneAddress[] => {
+    const found =
+      (phoneAddresses.length > 1 ? phoneAddresses.shift() : phoneAddresses[0]) ?? [];
+    const own = phonePage.settings.host_names.map((name): PhoneAddress => ({
+      kind: "own",
+      url: `https://${name}/`,
+    }));
+    return [...(phonePage.tailscale_login === null ? found : []), ...own];
   };
 
   const handle = (command: string, args: Args): unknown => {
@@ -567,24 +554,24 @@ export function installFakeBackend(config: FakeConfig): void {
         phonePage = {
           ...phonePage,
           settings,
-          state: !settings.enabled
-            ? { kind: "off" }
-            : settings.host_names.length === 0
-              ? { kind: "needs_address" }
-              : { kind: "serving" },
+          state: { kind: settings.enabled ? "serving" : "off" },
           pairing_expires_at: null,
         };
         return phonePage;
       }
-      case "start_phone_pairing": {
-        if (config.holdPhoneCheck === true) {
+      case "phone_addresses":
+        if (config.holdPhoneLook === true) {
           return new Promise((resolve) => {
-            phoneChecks.push(() => {
-              resolve(pairPhone());
+            phoneLooks.push(() => {
+              resolve(lookForAddresses());
             });
           });
         }
-        return pairPhone();
+        return lookForAddresses();
+      case "start_phone_pairing": {
+        const expiresAt = new Date(Date.now() + 600_000).toISOString();
+        phonePage = { ...phonePage, pairing_expires_at: expiresAt };
+        return { code: "40718256", expires_at: expiresAt };
       }
       case "cancel_phone_pairing":
         phonePage = { ...phonePage, pairing_expires_at: null };
@@ -592,9 +579,6 @@ export function installFakeBackend(config: FakeConfig): void {
       case "remove_phone_login_limit":
         phonePage = { ...phonePage, tailscale_login: null };
         return phonePage;
-      case "open_tailscale_page":
-      case "copy_tailscale_command":
-        return null;
       case "remove_phone":
         phonePage = {
           ...phonePage,
@@ -770,8 +754,8 @@ export function installFakeBackend(config: FakeConfig): void {
     emit,
     state: () => ({ snapshot, preferences }),
     redeemPhoneCode,
-    finishPhoneCheck: () => {
-      phoneChecks.shift()?.();
+    finishPhoneLook: () => {
+      phoneLooks.shift()?.();
     },
     finishUpdate,
   };

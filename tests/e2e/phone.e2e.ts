@@ -5,9 +5,9 @@
  * The screens' look is tested in `tests/ui`. Here a phone is a picture of the
  * settings window, read as its camera would, and the requests its browser then
  * sends to the address in that picture. Tailscale is a stand-in; see
- * `tailscale.ts`. The journeys follow the approved plan for setting up a phone:
- * turning the page on is enough, Serve's other entries are never replaced, and
- * a sign-in limit saved earlier stays in force.
+ * `tailscale.ts`. Intent: the request behind this change. The page answers on
+ * every network, the person picks its address, and the QR code holds that with
+ * the port. A sign-in limit saved earlier stays in force until it is removed.
  */
 import { execFileSync } from "node:child_process";
 import { request } from "node:http";
@@ -25,7 +25,7 @@ import {
   waitUntilVisible,
   type RunningApp,
 } from "./sandbox";
-import { COMPUTER, entry, StandIn } from "./tailscale";
+import { COMPUTER, StandIn } from "./tailscale";
 import { waitFor } from "./webdriver";
 
 const EXE = process.platform === "win32" ? ".exe" : "";
@@ -36,8 +36,7 @@ const SAMPLE_APP =
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)";
 const TOGGLE = '//button[@aria-label="Phone page"]';
 const PAIR = '//button[normalize-space(.)="Pair a phone"]';
-const RETRY = '//button[normalize-space(.)="Try again"]';
-const OTHER_NETWORK = '//summary[normalize-space(.)="Use another private network"]';
+const OTHER_ADDRESS = '//summary[normalize-space(.)="Use another address or port"]';
 const SAVE = '//button[normalize-space(.)="Save"]';
 
 /** WebDriver's codes for the End and Backspace keys. */
@@ -49,11 +48,10 @@ let tailscale: StandIn;
 
 beforeEach(async () => {
   world = await Sandbox.create("phone-page");
-  tailscale = await StandIn.create(world.root);
+  tailscale = new StandIn(world.root);
 });
 
 afterEach(async () => {
-  await tailscale.close();
   await world.destroy();
 });
 
@@ -64,22 +62,23 @@ interface Reply {
 }
 
 /**
- * Sends one request the way a phone's browser would, to whatever stands behind
- * `address` on `port`. `fetch` cannot set the Host, which the page checks.
+ * Sends one request the way a phone's browser would. A name only Tailscale can
+ * look up is reached at `through` instead. `fetch` cannot set the Host, which
+ * the page checks.
  */
 function ask(
-  port: number,
   address: string,
   path: string,
   headers: Readonly<Record<string, string>> = {},
   body?: string,
+  through = new URL(address).hostname,
 ): Promise<Reply> {
   const opened = new URL(address);
   return new Promise((resolve, reject) => {
     const sent = request(
       {
-        host: "127.0.0.1",
-        port,
+        host: through,
+        port: opened.port,
         path,
         method: body === undefined ? "GET" : "POST",
         headers: {
@@ -143,8 +142,12 @@ async function start(): Promise<RunningApp> {
   return app;
 }
 
-/** What a person has in front of them: the picture to scan and the code. */
-async function scan(app: RunningApp): Promise<{ address: string; code: string }> {
+/** Picks an address by its name, then reads the picture and the code. */
+async function scan(
+  app: RunningApp,
+  place: string,
+): Promise<{ address: string; code: string }> {
+  await click(app, `//label[.//strong[.="${place}"]]//input`);
   const shown = await waitFor("the pairing code", () =>
     app.session.find('[aria-label="Pairing code"]').catch(() => null),
   );
@@ -173,36 +176,29 @@ function limitedEarlier(login: string): void {
 }
 
 describe("setting up a phone", () => {
-  it("takes the switch, one scan and the code, and off undoes it", async () => {
-    tailscale.install();
+  it("opens the local network address with one scan and the code, until removed", async () => {
     let app = await start();
     const off = await waitFor("the switch", () =>
       app.session.find(TOGGLE, "xpath").catch(() => null),
     );
     expect(await off.attribute("aria-checked")).toBe("false");
-    // Reading the settings asks nothing of Tailscale.
-    expect(tailscale.calls()).toEqual([]);
-
     await click(app, TOGGLE);
-    const { address, code } = await scan(app);
+    const { address, code } = await scan(app, "Local network");
     await world.screenshot(app.session, "phone-code");
-    expect(address).toBe(`https://${COMPUTER}/`);
-    const target = tailscale.serve.Web?.[`${COMPUTER}:443`]?.Handlers["/"]?.Proxy ?? "";
-    expect(target).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-    expect(tailscale.serve).toEqual(entry(443, target));
+    // The address of a network, not of this computer alone, and its port.
+    expect(address).toMatch(/^http:\/\/(10|172|192)\.\d+\.\d+\.\d+:\d+\/$/);
 
     // The page's own files need no pairing; everything about accounts does.
-    const door = tailscale.port;
-    expect((await ask(door, address, "/")).status).toBe(200);
-    expect((await ask(door, address, "/api/snapshot")).status).toBe(401);
-    const page = Number(new URL(target).port);
-    expect((await ask(page, "https://elsewhere.example/", "/")).status).toBe(421);
+    expect((await ask(address, "/")).status).toBe(200);
+    expect((await ask(address, "/api/snapshot")).status).toBe(401);
+    const elsewhere = { Host: "elsewhere.example" };
+    expect((await ask(address, "/", elsewhere)).status).toBe(421);
 
-    const paired = await ask(door, address, "/api/pair", {}, typed(code));
+    const paired = await ask(address, "/api/pair", {}, typed(code));
     expect(paired.status).toBe(200);
     const phone = { Cookie: paired.cookie ?? "" };
-    expect((await ask(door, address, "/api/pair", {}, typed(code))).status).toBe(403);
-    expect((await ask(door, address, "/api/snapshot", phone)).body).toContain(
+    expect((await ask(address, "/api/pair", {}, typed(code))).status).toBe(403);
+    expect((await ask(address, "/api/snapshot", phone)).body).toContain(
       '"name":"Personal"',
     );
 
@@ -210,9 +206,7 @@ describe("setting up a phone", () => {
     await click(app, '//button[normalize-space(.)="Privacy"]');
     await click(app, '//button[@aria-label="Hide account names"]');
     await waitFor("the hidden names", async () =>
-      (await ask(door, address, "/api/snapshot", phone)).body.includes(
-        '"name":"Personal"',
-      )
+      (await ask(address, "/api/snapshot", phone)).body.includes('"name":"Personal"')
         ? null
         : true,
     );
@@ -220,154 +214,104 @@ describe("setting up a phone", () => {
 
     // A restart serves the page again to the same phone.
     app = await start();
-    expect((await ask(door, address, "/api/snapshot", phone)).status).toBe(200);
+    expect((await ask(address, "/api/snapshot", phone)).status).toBe(200);
     await click(app, '//button[@aria-label="Remove iPhone"]');
     await click(app, '//dialog//button[normalize-space(.)="Remove"]');
     await waitFor("the removed phone to be refused", async () =>
-      (await ask(door, address, "/api/snapshot", phone)).status === 401 ? true : null,
+      (await ask(address, "/api/snapshot", phone)).status === 401 ? true : null,
     );
 
     await click(app, TOGGLE);
     await waitFor("the page to close", () =>
-      ask(page, address, "/").then(
+      ask(address, "/").then(
         () => null,
         (error: unknown) => String(error).includes("ECONNREFUSED") || null,
       ),
     );
-    await waitFor("Quota's entry to go", () =>
-      Promise.resolve(Object.keys(tailscale.serve).length === 0 || null),
-    );
-    // Its status is asked for without the other computers, and Funnel never runs.
-    expect(new Set(tailscale.calls())).toEqual(
-      new Set([
-        "status --peers=false --json",
-        "serve status --json",
-        `serve --bg --https=443 ${target}`,
-        "serve --https=443 --set-path=/ off",
-      ]),
-    );
     await app.stop();
   });
 
-  it("leaves what Serve already carries alone, and says when no port is free", async () => {
-    tailscale.install();
-    const theirs = entry(443, "http://127.0.0.1:3000");
-    tailscale.serve = theirs;
-    const app = await start();
-    await click(app, TOGGLE);
-    expect((await scan(app)).address).toBe(`https://${COMPUTER}:8443/`);
-    expect(tailscale.serve.Web?.[`${COMPUTER}:443`]).toEqual(
-      theirs.Web?.[`${COMPUTER}:443`],
-    );
-    await click(app, TOGGLE);
-    await waitFor("only Quota's entry to go", () =>
-      Promise.resolve(JSON.stringify(tailscale.serve) === JSON.stringify(theirs) || null),
-    );
-
-    const other = entry(8443, "http://127.0.0.1:3001");
-    const full = {
-      TCP: { ...theirs.TCP, ...other.TCP },
-      Web: { ...theirs.Web, ...other.Web },
-    };
-    tailscale.serve = full;
-    await click(app, TOGGLE);
-    await shows(app, "Other programs already use ports 443 and 8443");
-    await world.screenshot(app.session, "phone-ports-taken");
-    expect(tailscale.serve).toEqual(full);
-    await app.stop();
-  });
-
-  it("says what Tailscale lacks, one step at a time, until it works", async () => {
-    const app = await start();
-    await click(app, TOGGLE);
-    await shows(app, "Quota needs Tailscale to reach your phone");
-    tailscale.disconnect();
-    tailscale.install();
-    await click(app, RETRY);
-    await shows(app, "Tailscale is not connected on this computer");
-    tailscale.connect({ https: false });
-    await click(app, RETRY);
-    await shows(app, "Your Tailscale network needs HTTPS turned on");
-    await world.screenshot(app.session, "phone-https-off");
-    expect(tailscale.serve).toEqual({});
-
+  it("offers this computer's Tailscale name and address, and only reads them", async () => {
     tailscale.connect();
-    await click(app, RETRY);
-    const { address } = await scan(app);
-    expect(address).toBe(`https://${COMPUTER}/`);
+    const app = await start();
+    // Opening Settings asks nothing of Tailscale.
+    expect(tailscale.calls()).toEqual([]);
+    await click(app, TOGGLE);
+    const byNumber = await scan(app, "Tailscale address");
+    expect(byNumber.address).toMatch(
+      new RegExp(`^http://${COMPUTER.number.replaceAll(".", "\\.")}:\\d+/$`),
+    );
+    await click(app, '//label[.//strong[.="Tailscale name"]]//input');
+    const byName = await waitFor("the name's QR code", async () => {
+      const text = qrTextIn(Buffer.from(await app.session.screenshot(), "base64"));
+      return text === byNumber.address ? null : text;
+    });
+    await world.screenshot(app.session, "phone-tailscale");
+    expect(byName).toBe(byNumber.address.replace(COMPUTER.number, COMPUTER.name));
 
-    // Published later, even the page's own address is refused, and left as it is.
-    const published = {
-      ...tailscale.serve,
-      AllowFunnel: { [`${COMPUTER}:443`]: true },
-    };
-    tailscale.serve = published;
-    await click(app, '//button[normalize-space(.)="Cancel"]');
-    await click(app, PAIR);
-    await shows(app, "is public through Tailscale Funnel");
-    expect(tailscale.serve).toEqual(published);
-    expect((await ask(tailscale.port, address, "/")).status).not.toBe(200);
+    const body = typed(byNumber.code);
+    const paired = await ask(byName, "/api/pair", {}, body, "127.0.0.1");
+    expect(paired.status).toBe(200);
+    const phone = { Cookie: paired.cookie ?? "" };
+    const page = await ask(byName, "/api/snapshot", phone, undefined, "127.0.0.1");
+    expect(page.status).toBe(200);
+    expect(new Set(tailscale.calls())).toEqual(new Set(["status --peers=false --json"]));
     await app.stop();
   });
 
-  it("gives an earlier version's page its address and keeps its sign-in limit", async () => {
+  it("keeps an earlier version's sign-in limit until it is removed", async () => {
     let app = await start();
     await click(app, TOGGLE);
-    await shows(app, "Quota needs Tailscale to reach your phone");
+    const { address } = await scan(app, "Local network");
     await app.stop();
     limitedEarlier("you@example.com");
-    tailscale.install();
 
     app = await start();
     await shows(app, "Limited to you@example.com");
-    // Opening Settings alone changes nothing in Tailscale.
-    expect(tailscale.serve).toEqual({});
+    // Nobody on the network can claim the sign-in, not even by its name.
+    const claimed = { "Tailscale-User-Login": "you@example.com" };
+    expect((await ask(address, "/api/snapshot", claimed)).status).toBe(403);
     await click(app, PAIR);
-    const { address, code } = await scan(app);
+    await shows(app, "The limit keeps every phone out");
     await world.screenshot(app.session, "phone-limit");
-    const door = tailscale.port;
-    tailscale.visitor = "someone-else@example.com";
-    expect((await ask(door, address, "/api/pair", {}, typed(code))).status).toBe(403);
-    tailscale.visitor = "you@example.com";
-    expect((await ask(door, address, "/api/pair", {}, typed(code))).status).toBe(200);
 
-    // The used code leaves the window, so the next one cannot be mistaken for it.
-    await shows(app, "Paired phones");
-
-    // Every save from this screen keeps the limit; only its own button ends it.
-    const moved = await freePort();
-    await click(app, OTHER_NETWORK);
-    const port = await app.session.find('//label[.="Port"]/following::input[1]', "xpath");
-    await port.type(END + BACKSPACE.repeat(5) + String(moved));
-    await click(app, SAVE);
-    expect((await scan(app)).address).toBe(address);
-    expect(tailscale.serve).toEqual(entry(443, `http://127.0.0.1:${String(moved)}`));
-    tailscale.visitor = "someone-else@example.com";
-    expect((await ask(door, address, "/api/snapshot")).status).toBe(403);
     await click(app, '//button[normalize-space(.)="Remove limit"]');
     await click(app, '//dialog//button[normalize-space(.)="Remove"]');
     await waitFor("the limit to end", async () =>
-      (await ask(door, address, "/api/snapshot")).status === 401 ? true : null,
+      (await ask(address, "/api/snapshot")).status === 401 ? true : null,
     );
+    await click(app, PAIR);
+    const next = await scan(app, "Local network");
+    expect((await ask(next.address, "/api/pair", {}, typed(next.code))).status).toBe(200);
     await app.stop();
   });
 
-  it("uses another private network's address without asking Tailscale", async () => {
+  it("offers a typed address, and moves to a typed port", async () => {
     const app = await start();
     await click(app, TOGGLE);
-    await shows(app, "Quota needs Tailscale to reach your phone");
+    // The list pushes what stands below it down, away from a click on its way.
+    await shows(app, "Local network");
     const page = await freePort();
-    await click(app, OTHER_NETWORK);
+    await click(app, OTHER_ADDRESS);
     const port = await app.session.find('//label[.="Port"]/following::input[1]', "xpath");
     await port.type(END + BACKSPACE.repeat(5) + String(page));
-    const address = await app.session.find('input[placeholder="quota.example.com"]');
+    const address = await app.session.find(
+      'input[placeholder="https://quota.example.com"]',
+    );
     await address.type("https://quota.example.com/");
     await click(app, SAVE);
-    const shown = await scan(app);
-    expect(shown.address).toBe("https://quota.example.com/");
-    const paired = await ask(page, shown.address, "/api/pair", {}, typed(shown.code));
+    const own = await scan(app, "Your own address");
+    expect(own.address).toBe("https://quota.example.com/");
+    // What a proxy at that address passes on to the page.
+    const passed = { Host: "quota.example.com", Origin: "https://quota.example.com" };
+    const paired = await ask(
+      `http://127.0.0.1:${String(page)}/`,
+      "/api/pair",
+      passed,
+      typed(own.code),
+    );
     expect(paired.status).toBe(200);
-    expect(tailscale.calls()).toEqual([]);
+    expect(paired.cookie).toMatch(/^__Host-quota_phone=/);
     await app.stop();
   });
 });

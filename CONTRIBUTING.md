@@ -417,12 +417,12 @@ production identity; and adding an account against a fake provider; and a develo
 test build never checking for updates, using a fake update server that offers a far newer
 version and asserting it receives no request.
 [`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings,
-reads the QR code out of a picture of the window, and asks that address as a phone would:
-pairing, hidden names, a restart and a removed phone. It also covers Serve entries that
-are not Quota's, everything Tailscale can lack, a sign-in limit saved earlier, and another
-private network. Tailscale is always a stand-in there
+picks an address, reads the QR code out of a picture of the window, and asks that address
+as a phone would: pairing, hidden names, a restart and a removed phone. It also covers a
+sign-in limit saved earlier and a typed address, and needs a computer on a private
+network. Tailscale is always a stand-in there
 ([`tailscale_stand_in.rs`](src-tauri/examples/tailscale_stand_in.rs), which
-`bun run build:e2e` builds too), so no journey touches your own network.
+`bun run build:e2e` builds too), so no journey reads your own network.
 [`tests/e2e/tokens.e2e.ts`](tests/e2e/tokens.e2e.ts) turns log reading on, lists a folder
 with a stand-in log, and finds its tokens on the overview and none of its text on disk. On
 Windows, the settings journey ends its WebDriver session before restarting. Windows runs

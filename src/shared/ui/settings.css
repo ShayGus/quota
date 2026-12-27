@@ -489,9 +489,9 @@
   gap: 8px;
 }
 
-/* The phone page: the QR code beside its one-time code, or what is missing in
-   its place, then the paired phones and the closed section for other networks. */
-.phone-checking,
+/* The phone page: where the phone opens it, the QR code beside its one-time
+   code, then the paired phones and the closed section for another address. */
+.phone-looking,
 .phone-notice {
   padding: 18px 0;
   font-size: 12px;
@@ -521,12 +521,48 @@
   max-width: 400px;
 }
 
-.phone-notice code {
-  padding: 6px 9px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-2);
+.phone-places {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 18px 0 0;
+  border: 0;
   font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.phone-places legend {
+  float: left;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.phone-places label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  cursor: pointer;
+}
+
+.phone-places input {
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+
+.phone-places label > span > * {
+  display: block;
+}
+
+.phone-places strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.phone-address {
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -551,13 +587,6 @@
   forced-color-adjust: none;
 }
 
-.phone-address {
-  margin-top: 7px;
-  font-size: 11px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
-
 .phone-steps {
   display: grid;
   gap: 18px;
@@ -580,7 +609,7 @@
     gap: 16px;
   }
 
-  .phone-pair > div:first-child {
+  .phone-qr {
     justify-self: center;
   }
 }

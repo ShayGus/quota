@@ -3,7 +3,7 @@
 Quota is a Tauri 2 desktop application. Rust owns provider access, polling, identity,
 normalisation, ranking, credentials, durable storage, notifications, and native lifecycle.
 React owns presentation and transient interaction state. There is no hosted service. The
-optional [phone page](#phone-page) is served by the application itself, on loopback.
+optional [phone page](#phone-page) is served by the application itself.
 
 ## Crate dependency graph
 
@@ -119,41 +119,33 @@ release side is described in [Releasing](RELEASING.md).
 [`src-tauri/src/phone/`](../src-tauri/src/phone/) serves a read-only copy of the overview
 to a phone's browser. It is off by default, and nothing listens while it is off.
 
-Quota owns the lock, not the transport. The listener binds `127.0.0.1`, a constant no
-setting widens, and speaks plain HTTP. Something else on the computer carries it to the
-phone over HTTPS: Tailscale Serve, which Quota sets up itself, or a proxy the person runs.
+The listener binds `0.0.0.0`: the page answers on every IPv4 network the computer is on,
+over plain HTTP, at the port in Settings. The person picks which of the computer's
+addresses their phone opens, and Settings shows that one, with its port, as a QR code. The
+choice is made at each pairing and not saved, because the page answers at all of them.
 
-- `setup` goes from a page that is on to a code beside an address that works. It runs when
-  the page is turned on and at every **Pair a phone**, so a page an earlier version left
-  on gets its address too. No code exists until the address has answered. One lock keeps
-  two setups from interleaving, and a save made meanwhile ends the one it overtook.
-- `tailscale` runs Tailscale's own program, never through a shell, with four fixed calls:
-  its status without the other computers, Serve's list, one entry set, and one removed. It
-  looks where the installers put the program before it looks in `PATH`. Of the status it
-  keeps the computer's name, its addresses and whether it has HTTPS. It has no call that
-  starts Funnel.
-- `serve` reads Serve's list before every change. An entry is Quota's own only when it is
-  the top of this computer's name and leads to the page's port. Setting an entry silently
-  replaces what was there, so any other use of a port makes it taken: 443 is tried,
-  then 8443. A name Funnel has published on any port the page uses is refused, before the
-  entry is set and after.
-- `address` opens the address as a phone would and accepts only the page's own refusal of
-  a visitor without a key, so another program answering there is not taken for Quota.
-
-The name Tailscale gave is saved apart from an address the person typed. Turning the page
-off, changing its port or typing another address removes the entry; if Tailscale refuses,
-the name stays saved and the next start tries again.
-
-- `server` decides who may ask. Any program on the computer can reach a loopback port and
-  write any header, so a header can refuse a request and never admits one. Every request
-  must name a `Host` the page was given, which stops a web page that points its own name
-  at this computer. When an earlier version saved a Tailscale sign-in limit,
-  `Tailscale-User-Login` must match it; no setting makes a new one. Neither is enough:
-  readings need the cookie of a paired phone.
+- `addresses` lists them: the address of the network the computer's traffic leaves
+  through, when it is a private one; the name and the number Tailscale gives the computer;
+  and any address the person typed. For Tailscale it runs the installed program, never
+  through a shell, with one fixed call: its status without the other computers. It changes
+  nothing in Tailscale and does not use Serve or Funnel.
+- `server` decides who may ask. Anyone on those networks can reach the port and write any
+  header, so a header can refuse a request and never admits one. A `Host` must be a bare
+  IPv4 address, a `.ts.net` name or a typed address, which stops a web page that points
+  its own name at this computer. When an earlier version saved a Tailscale sign-in limit,
+  `Tailscale-User-Login` must match it on a connection from this computer itself, where
+  Tailscale Serve runs; no setting makes a new limit. None of this is enough: readings
+  need the cookie of a paired phone.
 - `pairing` holds the one code that may be waiting: eight digits, one use, ten minutes,
   five wrong attempts. It lives in memory, as a hash. Redeeming it sets a random key in a
-  `__Host-` cookie that is `HttpOnly`, `Secure` and `SameSite=Strict`; SQLite keeps only
-  the key's hash, so the database cannot open the page. Removing a phone deletes its row.
+  cookie that is `HttpOnly` and `SameSite=Strict`, and at an `https://` address also
+  `Secure` with the `__Host-` prefix. SQLite keeps only the key's hash, so the database
+  cannot open the page. Removing a phone deletes its row.
+
+On a local network, plain HTTP leaves the page and the cookie readable to anyone who can
+capture that network's traffic. Settings says so beside that address. Tailscale encrypts
+what it carries.
+
 - `payload` builds what a phone is sent, from the host's snapshot but as its own type,
   `PhonePage`. A field reaches a phone only when it is added there. It has no identity
   label, email, connection detail, path or credential, and its identifiers mean nothing
@@ -171,8 +163,9 @@ runs a command or changes anything but the list of paired phones.
 binds Tauri at startup, so the phone has its own entry and an HTTP transport, and draws
 the overview's own cards without their handlers. The build fails if Tauri's IPC reaches
 it. Its service worker asks the computer first and keeps the last page, which is then
-shown with its age. It deletes that page once Quota says the phone is not paired; an error
-that is not Quota's own, such as a proxy's, deletes nothing.
+shown with its age. Browsers run one only at an `https://` address, so at the others no
+page is kept. It deletes that page once Quota says the phone is not paired; an error that
+is not Quota's own, such as a proxy's, deletes nothing.
 
 ## Token counts
 

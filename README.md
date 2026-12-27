@@ -118,8 +118,8 @@ Close the window to keep Quota running in the tray; **Exit** in the tray menu st
 
 Quota is a [Tauri 2](https://tauri.app) app: a Rust backend owns provider access, polling,
 credentials, storage and notifications, and a React 19 frontend draws the windows. There
-is no hosted service; the optional phone page is served by the app itself, on this
-computer only.
+is no hosted service; the optional phone page is served by the app itself, from your
+computer.
 
 With [rustup](https://rustup.rs) and [Bun](https://bun.sh) installed:
 

@@ -403,43 +403,36 @@ page, and changes nothing. It is off until you turn it on.
 
 <img align="right" width="260" src="images/phone-page.png" alt="The phone page: three accounts with their remaining allowance">
 
-The page reaches your phone through [Tailscale](https://tailscale.com), a private network
-between your own devices. It has a free personal plan.
-
-1. Install Tailscale on your computer and your phone, and sign in to both with the same
-   account.
-2. In Quota, open **Settings → Phone** and turn on **Phone page**. Quota gets a private
-   `https://` address for your computer, checks that it answers, and shows a QR code.
+1. In Quota, open **Settings → Phone** and turn on **Phone page**.
+2. Pick where your phone will open it:
+   - **Local network**, for a phone on the same Wi-Fi.
+   - **Tailscale name** or **Tailscale address**, for a phone anywhere, when both devices
+     are on your [Tailscale](https://tailscale.com) network.
 3. Scan the QR code with your phone's camera and type the code shown beside it. The code
    works once, for ten minutes, and stops working after five wrong tries.
 
-If something is missing, Quota says what in place of the QR code. The first time,
-Tailscale may ask you to turn on HTTPS for your network, which you do once. That puts your
-computer's name, not the page, on a public list of certificates.
+The QR code holds the address you picked, with its port, such as
+`http://192.168.1.20:47823`. While the page is on, it answers at all of them. To use a
+second address on the same phone, pair it there too.
 
 Add the page to your phone's home screen to open it like an app. Some phones keep that
 copy apart from the browser, so it may ask for a code of its own.
 
-> **Quota uses Tailscale Serve, never Tailscale Funnel.** Serve reaches only the devices
-> on your own Tailscale network. Funnel puts a page on the public internet, so Quota
-> refuses an address that Funnel has made public.
-
 <br clear="right">
 
-**What Quota changes in Tailscale**: one Serve entry, for its own page. It uses port 443,
-or 8443 when something else has 443, and leaves every other entry alone. Turning **Phone
-page** off removes that entry and no other.
+> **On your local network the page is not encrypted.** Someone who can capture that
+> network's traffic could read the page or copy a phone's access to it. Tailscale encrypts
+> what it carries, so pick it on a network you share. Never forward the port from your
+> router.
 
-**Another private network** works if it passes requests to `127.0.0.1` on the port shown
-in **Settings → Phone → Use another private network**, keeps the `Host` name your phone
-asked for, and uses HTTPS. A reverse proxy on your own VPN is one. Enter the address your
-phone opens there and choose **Save**; Quota shows it as a QR code without checking it.
-Plain `http://` does not work, because the browser does not keep the pairing without
-HTTPS. Never forward the port from your router.
+**An address of your own**, such as a proxy on your VPN, goes under **Use another address
+or port**. The proxy passes requests to the port shown there and keeps the `Host` name
+your phone asked for.
 
 **A limit from an earlier version.** Quota 0.1.13 could limit the page to one Tailscale
 sign-in. A saved limit stays in force and is shown under **Phone page**, where **Remove
-limit** ends it. A new limit cannot be set.
+limit** ends it. Only an address Tailscale Serve carries can meet it, so remove it to use
+the addresses above.
 
 **What the phone is sent**: each account's provider, nickname, remaining allowance, reset
 times, balance and status, and the tokens used without the models. It is not sent emails,
@@ -447,14 +440,13 @@ workspaces, credentials or file locations. With **Hide account names** on it is 
 "Account 1", "Account 2" instead of nicknames, and a nickname that holds an `@` is always
 replaced.
 
-**When the computer is off or asleep**, the phone shows the last page it received and says
-how old it is.
+**When the computer is off or asleep**, the page does not open. At an `https://` address
+of your own, the phone shows the last page it received instead, and says how old it is.
 
-**To stop**, choose **Remove** beside a phone, or turn **Phone page** off. A removed phone
-deletes the page it kept when it next reaches your computer; until then it can still show
-that last page. With the phone page off nothing answers, so a phone keeps its last page:
-remove the phone and open the page on it once first, or clear the site's data in its
-browser.
+**To stop**, choose **Remove** beside a phone, or turn **Phone page** off. At an
+`https://` address, a removed phone deletes the page it kept when it next reaches your
+computer; until then it can still show it. To clear it at once, clear the site's data in
+its browser.
 
 ## Report a bug
 
@@ -564,7 +556,7 @@ this computer and applies immediately.
     <td valign="top" width="33%"><img src="images/settings-accounts.png" alt="Settings, Accounts"><br><sub>Accounts</sub></td>
   </tr>
   <tr>
-    <td valign="top" width="33%"><img src="images/settings-phone.png" alt="Settings, Phone: the QR code to scan and the one-time code beside it"><br><sub>Phone</sub></td>
+    <td valign="top" width="33%"><img src="images/settings-phone.png" alt="Settings, Phone: the choice of address, the QR code to scan and the one-time code beside it"><br><sub>Phone</sub></td>
     <td valign="top" width="33%"><img src="images/settings-tokens.png" alt="Settings, Tokens: log reading turned on, with two folders read and one suggested"><br><sub>Tokens</sub></td>
   </tr>
 </table>
@@ -637,12 +629,12 @@ Alerts are not repeated within the same quota window.
 
 ### Phone
 
-- **Phone page** serves a read-only page to the phones you pair, through Tailscale. Off by
-  default. Turning it on shows a QR code and a one-time code.
-- **Pair a phone** shows a new QR code and code. **Remove** ends one phone's access.
-- **Use another private network** holds the address your phone opens, for a VPN or proxy
-  of your own, and the port where Quota serves the page on this computer. Separate several
-  addresses with commas. Leave the address empty to use Tailscale.
+- **Phone page** serves a read-only page to the phones you pair, on every network your
+  computer is on. Off by default.
+- **Pair a phone** asks which address your phone will open, then shows it as a QR code
+  beside a one-time code. **Remove** ends one phone's access.
+- **Use another address or port** holds an address Quota cannot find itself, for a VPN or
+  proxy of your own, and the port the page uses. Separate several addresses with commas.
 - **Remove limit** appears only when an earlier version saved a Tailscale sign-in limit.
 
 [On your phone](#on-your-phone) explains the setup.
@@ -711,8 +703,8 @@ Quota has no server in the cloud and no account of its own, and collects nothing
 - **What it contacts**: only the providers you add, to read your remaining allowance, the
   same way their own apps do; and GitHub, to check for updates.
 - **What it shows elsewhere**: nothing, unless you turn on the
-  [phone page](#on-your-phone). It then answers only the phones you pair, and only over
-  your own private network.
+  [phone page](#on-your-phone). It then answers on the networks your computer is on, and
+  shows your accounts only to the phones you pair.
 - **What it reads**: the sign-in files of Codex, Claude Code, Cursor and the provider CLIs
   you choose to use, read-only. It never changes or refreshes them, and disconnecting an
   account does not sign you out of those tools.

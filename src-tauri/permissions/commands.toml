@@ -90,10 +90,10 @@ description = "Write a redacted diagnostics export in the host-owned diagnostics
 description = "Read whether the phone page is served and which phones are paired."
 
 [allow-save-phone-page]
-description = "Turn the phone page and its private Tailscale address on or off, or set another address."
+description = "Turn the phone page on or off, and set its port and the addresses of the person's own."
 
 [allow-start-phone-pairing]
-description = "Set up and check the page's private address, then show it with a one-time code that pairs one phone."
+description = "Show a one-time code that pairs one phone."
 
 [allow-cancel-phone-pairing]
 description = "Withdraw the pairing code still waiting for a phone."
@@ -104,11 +104,8 @@ description = "Remove one paired phone."
 [allow-remove-phone-login-limit]
 description = "End the Tailscale sign-in limit an earlier version saved."
 
-[allow-open-tailscale-page]
-description = "Open Tailscale's download page or HTTPS settings in the browser."
-
-[allow-copy-tailscale-command]
-description = "Copy the command that lets Quota set up Tailscale on Linux."
+[allow-phone-addresses]
+description = "Read the addresses a phone could open the page at."
 
 [allow-get-token-usage]
 description = "Read the token counts kept on this computer."

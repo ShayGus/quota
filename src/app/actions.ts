@@ -19,7 +19,6 @@ import {
   type OverviewMode,
   type PhonePageSettings,
   type PhonePageStatus,
-  type TailscalePage,
   type Preferences,
   type ProviderPollingPolicy,
   type RefreshReason,
@@ -268,9 +267,7 @@ export const actions = {
     cancelPairing: () => reportSettled(commands.cancelPhonePairing()),
     remove: (phoneId: string) => reportAsync(commands.removePhone(phoneId)),
     removeLimit: () => reportAsync(commands.removePhoneLoginLimit()),
-    openTailscale: (page: TailscalePage) =>
-      reportSettled(commands.openTailscalePage(page)),
-    copyCommand: () => reportSettled(commands.copyTailscaleCommand()),
+    addresses: () => reportAsync(commands.phoneAddresses()),
   },
   /** Token counts, which logs are counted, and the keys some accounts need. */
   tokens: {

@@ -1,7 +1,7 @@
 /**
  * Who may reach the phone page and how, for the two setups most people never
- * see: a sign-in limit an earlier version saved, and a private network that is
- * not Tailscale.
+ * see: a sign-in limit an earlier version saved, and an address or a port of
+ * the person's own.
  */
 import { useId, useState, type JSX } from "react";
 
@@ -47,8 +47,8 @@ export function LoginLimit({
           }}
         >
           <p>
-            Others on your Tailscale network could then open the page that asks for a
-            code. They still need a code from you.
+            Anyone on the same networks could then open the page that asks for a code.
+            They still need a code from you.
           </p>
         </Dialog>
       ) : null}
@@ -59,8 +59,8 @@ export function LoginLimit({
 /** The ports the host takes; the lower ones need an administrator. */
 const PORTS = { lowest: 1024, highest: 65_535 } as const;
 
-/** The address and port for people whose private network is not Tailscale. */
-export function OtherNetwork({
+/** An address the host cannot find by itself, and the port. */
+export function OtherAddress({
   settings,
   problem,
   onSave,
@@ -78,8 +78,8 @@ export function OtherNetwork({
     : problem;
   return (
     <details className="phone-other">
-      <summary>Use another private network</summary>
-      <p>For a VPN or proxy of your own. Leave the address empty to use Tailscale.</p>
+      <summary>Use another address or port</summary>
+      <p>For a VPN or proxy of your own. Quota then offers the address as a choice.</p>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -104,7 +104,7 @@ export function OtherNetwork({
           type="text"
           autoComplete="off"
           spellCheck={false}
-          placeholder="quota.example.com"
+          placeholder="https://quota.example.com"
           value={address}
           onChange={(event) => {
             setAddress(event.currentTarget.value);

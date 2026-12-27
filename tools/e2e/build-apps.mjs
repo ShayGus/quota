@@ -1,8 +1,8 @@
 // Builds the two debug applications the real-app suite drives and its stand-in
 // for Tailscale's program, and copies them to `src-tauri/target/e2e/`.
 //
-// Both applications are debug builds (so they run under the Quota Dev identity) with the
-// renderer embedded.
+// Both applications are debug builds (so they run under the Quota Dev identity)
+// with the renderer embedded.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync } from "node:fs";
 

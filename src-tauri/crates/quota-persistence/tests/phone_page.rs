@@ -38,20 +38,11 @@ async fn settings_and_phones_survive_a_restart() {
         port: 47_823,
         host_names: vec!["quota.example.ts.net".to_owned()],
         tailscale_login: Some("person@example.test".to_owned()),
-        tailscale_address: Some("quota.example.ts.net:8443".to_owned()),
     };
     {
         let pool = migrated(&directory).await;
         let page = SqlitePhonePageAdapter::new(SqliteRepositories::new(pool.clone()));
         assert_eq!(page.load_config().await.unwrap(), None);
-        let first = PhonePageConfig {
-            enabled: false,
-            port: 47_824,
-            host_names: Vec::new(),
-            tailscale_login: None,
-            tailscale_address: None,
-        };
-        page.save_config(&first).await.unwrap();
         page.save_config(&config).await.unwrap();
         page.add_phone(&iphone(), "hash-1").await.unwrap();
         page.mark_seen("phone-1", at(5)).await.unwrap();

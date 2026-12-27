@@ -4672,7 +4672,6 @@ dependencies = [
  "quota-domain",
  "quota-persistence",
  "quota-providers",
- "reqwest",
  "ring",
  "semver",
  "serde",

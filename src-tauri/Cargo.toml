@@ -78,9 +78,6 @@ tauri-plugin-updater = { workspace = true }
 tauri-plugin-window-state = { workspace = true }
 tauri-specta = { workspace = true, features = ["derive", "typescript"] }
 thiserror = { workspace = true }
-# Opens the phone page at its own private address before showing it. Already in
-# the graph through quota-providers, with the same features.
-reqwest = { workspace = true }
 ring = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "net", "process", "rt-multi-thread"] }
 tracing = { workspace = true }
@@ -176,7 +173,6 @@ quota-providers = { path = "crates/quota-providers" }
 
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
 proptest = "1.11.0"
-reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider"] }
 ring = { version = "0.17.14", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }
 semver = "=1.0.28"

@@ -1,20 +1,23 @@
 /**
- * Settings, Phone: turning the page on is enough. The panel shows the page's
- * private address as a QR code with the one-time code beside it, or says what
- * keeps a phone from it.
+ * Settings, Phone: the page is turned on, the person picks which address their
+ * phone will open, and that address is shown as a QR code with a one-time code
+ * beside it.
  *
- * Intent: the approved plan for the phone setup, screen by screen. The host's
- * side of it is tested in `src-tauri/src/phone` and `tests/e2e/phone.e2e.ts`.
+ * Intent: the request behind this change. The page answers on every network,
+ * and Quota asks where the phone will open it: the local network address, the
+ * Tailscale name or the Tailscale address, each with its port. The host's side
+ * is tested in `src-tauri/src/phone` and `tests/e2e/phone.e2e.ts`.
  */
-import type { PhonePageStatus, PhoneProblem } from "../../src/generated/bindings";
+import type { PhonePageStatus } from "../../src/generated/bindings";
 import { qrTextIn } from "../support/qr";
 import { expect, test } from "./harness";
-import { defaultPreferences, scenario } from "./scenarios";
+import { defaultPreferences, PHONE_ADDRESSES, scenario } from "./scenarios";
 
-const ADDRESS = "https://my-computer.example.ts.net/";
+const [LOCAL, NAME, NUMBER] = PHONE_ADDRESSES;
 const PHONE_PANEL = "#/settings/phone";
+const QUESTION = "Where will your phone open the page?";
 
-/** A page left on, with an address Tailscale gave it. */
+/** A page left on, by this version or an earlier one. */
 function pageOn(over: Partial<PhonePageStatus> = {}): PhonePageStatus {
   return {
     settings: { enabled: true, port: 47_823, host_names: [] },
@@ -27,7 +30,7 @@ function pageOn(over: Partial<PhonePageStatus> = {}): PhonePageStatus {
 }
 
 test.describe("the phone settings", () => {
-  test("turning the page on shows a QR code beside its code, and pairs a phone", async ({
+  test("turning the page on asks for the address, shows it as a QR code, and pairs a phone", async ({
     open,
   }) => {
     const host = await open(scenario("settings"), PHONE_PANEL);
@@ -36,24 +39,43 @@ test.describe("the phone settings", () => {
     // Off by default, and nothing to pair or fill in while it is.
     await expect(toggle).toHaveAttribute("aria-checked", "false");
     await expect(page.getByRole("button", { name: "Pair a phone" })).toHaveCount(0);
-    await expect(page.getByText("Use another private network")).toHaveCount(0);
+    await expect(page.getByText("Use another address or port")).toHaveCount(0);
     await host.screenshot("settings-phone-off");
 
     await toggle.click();
-    await expect(page.getByLabel("Pairing code")).toHaveText("4071 8256");
-    expect((await host.callsTo("save_phone_page")).at(-1)?.args).toEqual({
-      settings: { enabled: true, port: 47_823, host_names: [] },
-    });
-    // The picture holds the address and nothing else: not the code.
-    expect(qrTextIn(await page.screenshot())).toBe(ADDRESS);
-    await expect(page.getByRole("img", { name: `QR code for ${ADDRESS}` })).toBeVisible();
+    const choices = page.getByRole("group", { name: QUESTION }).getByRole("radio");
+    await expect(choices).toHaveCount(3);
+    for (const choice of await choices.all()) {
+      await expect(choice).not.toBeChecked();
+    }
+    // Nothing to scan, and no code spent, before the person has picked.
+    expect(qrTextIn(await page.screenshot())).toBeNull();
+    expect(await host.callsTo("start_phone_pairing")).toHaveLength(0);
+    await host.screenshot("settings-phone-where");
+
+    const code = page.getByLabel("Pairing code");
+    for (const [name, address] of [
+      ["Local network", LOCAL],
+      ["Tailscale name", NAME],
+      ["Tailscale address", NUMBER],
+    ] as const) {
+      await page.getByRole("radio", { name }).click();
+      await expect(code).toHaveText("4071 8256");
+      const picture = page.getByRole("img", { name: `QR code for ${address.url}` });
+      // Whole and on screen by itself: nobody has to find it.
+      await expect(picture).toBeInViewport({ ratio: 1 });
+      // The picture holds the address and nothing else: not the code.
+      expect(qrTextIn(await page.screenshot())).toBe(address.url);
+    }
+    // Another address keeps the code already on screen.
+    expect(await host.callsTo("start_phone_pairing")).toHaveLength(1);
     await expect(page.getByText("Works once, for 10 more minutes.")).toBeVisible();
-    await expect(page.getByLabel("Address your phone opens")).toBeHidden();
+    await page.getByRole("radio", { name: "Local network" }).click();
     await host.screenshot("settings-phone-code");
     await host.screenshotFull("settings-phone-code");
 
     await host.redeemPhoneCode();
-    await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+    await expect(code).toHaveCount(0);
     await expect(page.getByText("iPhone", { exact: true })).toBeVisible();
     await host.screenshot("settings-phone-paired");
 
@@ -70,43 +92,42 @@ test.describe("the phone settings", () => {
     open,
   }) => {
     const light = defaultPreferences({ theme: "light" });
-    const host = await open(scenario("settings", { preferences: light }), PHONE_PANEL);
+    const host = await open(
+      scenario("settings", { preferences: light, phonePage: pageOn() }),
+      PHONE_PANEL,
+    );
     const { page } = host;
-    await page.getByRole("switch", { name: "Phone page" }).click();
-    await expect(page.getByLabel("Pairing code")).toBeVisible();
-    expect(qrTextIn(await page.screenshot())).toBe(ADDRESS);
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await page.getByRole("radio", { name: "Tailscale name" }).click();
+    const code = page.getByRole("img", { name: `QR code for ${NAME.url}` });
+    await code.scrollIntoViewIfNeeded();
+    expect(qrTextIn(await page.screenshot())).toBe(NAME.url);
     await host.screenshot("settings-phone-code-light");
 
     await page.setViewportSize({ width: 420, height: 900 });
-    const code = page.getByRole("img", { name: `QR code for ${ADDRESS}` });
     await code.scrollIntoViewIfNeeded();
-    expect(qrTextIn(await page.screenshot())).toBe(ADDRESS);
+    expect(qrTextIn(await page.screenshot())).toBe(NAME.url);
     expect((await code.boundingBox())?.width).toBeGreaterThanOrEqual(186);
     await host.screenshot("settings-phone-code-narrow");
   });
 
-  test("nothing is shown while the address is checked, and turning it off ends that", async ({
+  test("turning the page off while it looks for addresses ends that look", async ({
     open,
   }) => {
-    const host = await open(scenario("settings", { holdPhoneCheck: true }), PHONE_PANEL);
+    const host = await open(scenario("settings", { holdPhoneLook: true }), PHONE_PANEL);
     const { page } = host;
     const toggle = page.getByRole("switch", { name: "Phone page" });
     await toggle.click();
-    const checking = page.getByText("Getting your private address from Tailscale");
-    await expect(checking).toBeVisible();
-    await expect(page.getByText("Use another private network")).toHaveCount(0);
-    await host.screenshot("settings-phone-checking");
-
+    const looking = page.getByText("Finding this computer's addresses");
+    await expect(looking).toBeVisible();
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await expect(checking).toHaveCount(0);
+    await expect(looking).toHaveCount(0);
 
-    // Turned on again, the page waits for its own check, not the older one.
+    // Turned on again, the panel waits for its own look, not the older one.
     await toggle.click();
-    await expect
-      .poll(async () => (await host.callsTo("start_phone_pairing")).length)
-      .toBe(2);
-    await host.finishPhoneCheck();
+    await expect.poll(async () => (await host.callsTo("phone_addresses")).length).toBe(2);
+    await host.finishPhoneLook();
     // Two frames, so that an answer wrongly taken has been drawn.
     await page.evaluate(
       () =>
@@ -114,96 +135,24 @@ test.describe("the phone settings", () => {
           requestAnimationFrame(() => requestAnimationFrame(drawn));
         }),
     );
-    await expect(checking).toBeVisible();
-    await host.finishPhoneCheck();
-    await expect(page.getByLabel("Pairing code")).toBeVisible();
+    await expect(looking).toBeVisible();
+    await host.finishPhoneLook();
+    await expect(page.getByRole("group", { name: QUESTION })).toBeVisible();
   });
 
-  for (const [name, problem, title, buttons] of [
-    [
-      "missing",
-      { kind: "tailscale_missing" },
-      "Quota needs Tailscale to reach your phone",
-      ["Get Tailscale", "Try again"],
-    ],
-    [
-      "disconnected",
-      { kind: "tailscale_disconnected" },
-      "Tailscale is not connected on this computer",
-      ["Try again"],
-    ],
-    [
-      "https",
-      { kind: "https_off" },
-      "Your Tailscale network needs HTTPS turned on",
-      ["Open Tailscale's settings", "Try again"],
-    ],
-    [
-      "permission",
-      { kind: "not_permitted" },
-      "Tailscale does not let Quota set this up",
-      ["Try again", "Copy"],
-    ],
-    [
-      "unusable",
-      {
-        kind: "no_address",
-        reason:
-          "This computer's address is public through Tailscale Funnel, so Quota will not use it.",
-      },
-      "Quota could not get a private address",
-      ["Try again"],
-    ],
-  ] satisfies [string, PhoneProblem, string, string[]][]) {
-    test(`what keeps a phone away is said in place of the QR code: ${name}`, async ({
-      open,
-    }) => {
-      const host = await open(
-        scenario("settings", { phoneProblems: [problem] }),
-        PHONE_PANEL,
-      );
-      const { page } = host;
-      await page.getByRole("switch", { name: "Phone page" }).click();
-      const notice = page.getByRole("status").filter({ hasText: title });
-      await expect(notice).toBeVisible();
-      if (problem.kind === "no_address") {
-        await expect(notice).toContainText(problem.reason);
-      }
-      await expect(notice.getByRole("button")).toHaveText(buttons);
-      await expect(page.getByLabel("Pairing code")).toHaveCount(0);
-      expect(qrTextIn(await page.screenshot())).toBeNull();
-      await host.screenshot(`settings-phone-${name}`);
-
-      await notice.getByRole("button", { name: "Try again" }).click();
-      await expect(page.getByLabel("Pairing code")).toHaveText("4071 8256");
-    });
-  }
-
-  test("each way on names its page or command to the host", async ({ open }) => {
+  test("a computer on no network says so, and trying again finds one", async ({
+    open,
+  }) => {
     const host = await open(
-      scenario("settings", {
-        phonePage: pageOn(),
-        phoneProblems: [
-          { kind: "tailscale_missing" },
-          { kind: "https_off" },
-          { kind: "not_permitted" },
-        ],
-      }),
+      scenario("settings", { phonePage: pageOn(), phoneAddresses: [[], [LOCAL]] }),
       PHONE_PANEL,
     );
     const { page } = host;
     await page.getByRole("button", { name: "Pair a phone" }).click();
-    await page.getByRole("button", { name: "Get Tailscale" }).click();
+    await expect(page.getByText("This computer is not on a network")).toBeVisible();
+    await host.screenshot("settings-phone-no-network");
     await page.getByRole("button", { name: "Try again" }).click();
-    await page.getByRole("button", { name: "Open Tailscale's settings" }).click();
-    await page.getByRole("button", { name: "Try again" }).click();
-    await expect(page.getByText("sudo tailscale set --operator=$USER")).toBeVisible();
-    await page.getByRole("button", { name: "Copy" }).click();
-    expect((await host.callsTo("open_tailscale_page")).map((call) => call.args)).toEqual([
-      { page: "download" },
-      { page: "https_settings" },
-    ]);
-    expect(await host.callsTo("copy_tailscale_command")).toHaveLength(1);
+    await expect(page.getByRole("radio")).toHaveCount(1);
   });
 
   test("a page left on that cannot open its port says so", async ({ open }) => {
@@ -213,6 +162,7 @@ test.describe("the phone settings", () => {
       PHONE_PANEL,
     );
     await expect(host.page.getByText(reason)).toBeVisible();
+    await expect(host.page.getByRole("button", { name: "Pair a phone" })).toHaveCount(0);
   });
 
   test("a saved sign-in limit is one row, hidden with the names, and only removed", async ({
@@ -222,6 +172,9 @@ test.describe("the phone settings", () => {
     const host = await open(scenario("settings", { phonePage: limited }), PHONE_PANEL);
     const { page } = host;
     await expect(page.getByText("Limited to you@example.com")).toBeVisible();
+    // No phone could meet the limit at the computer's own addresses.
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await expect(page.getByText("The limit keeps every phone out")).toBeVisible();
     await host.screenshot("settings-phone-limit");
 
     await page.getByRole("button", { name: "Privacy" }).click();
@@ -229,20 +182,18 @@ test.describe("the phone settings", () => {
     await page.getByRole("button", { name: "Phone", exact: true }).click();
     await expect(page.getByText("Limited to ••••••••")).toBeVisible();
     expect(await page.content()).not.toContain("you@example.com");
-    await host.screenshot("settings-phone-limit-hidden");
 
     await page.getByRole("button", { name: "Remove limit" }).click();
-    await expect(page.getByRole("dialog")).toContainText(
-      "Others on your Tailscale network could then open the page that asks for a code.",
-    );
     await host.screenshot("settings-phone-limit-remove");
     await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
     await expect(page.getByText("Limited to")).toHaveCount(0);
     expect(await host.callsTo("remove_phone_login_limit")).toHaveLength(1);
     expect(await host.callsTo("save_phone_page")).toHaveLength(0);
+    await page.getByRole("button", { name: "Pair a phone" }).click();
+    await expect(page.getByRole("radio")).toHaveCount(3);
   });
 
-  test("another network's address keeps its port, and a bad port is said", async ({
+  test("a typed address joins the list with its port, and a bad port is said", async ({
     open,
   }) => {
     const host = await open(scenario("settings", { phonePage: pageOn() }), PHONE_PANEL);
@@ -251,7 +202,7 @@ test.describe("the phone settings", () => {
     const port = page.getByLabel("Port", { exact: true });
     const save = page.getByRole("button", { name: "Save" });
     await expect(address).toBeHidden();
-    await page.getByText("Use another private network").click();
+    await page.getByText("Use another address or port").click();
     await expect(address).toHaveValue("");
 
     await address.fill("https://quota.example.com:8444/");
@@ -265,41 +216,37 @@ test.describe("the phone settings", () => {
     await port.fill("1024");
     await expect(page.getByRole("alert")).toHaveCount(0);
     await save.click();
-    await expect(page.getByLabel("Pairing code")).toBeVisible();
+    await page.getByRole("radio", { name: "Your own address" }).click();
+    const picture = page.getByRole("img", { name: /^QR code/ });
+    await picture.scrollIntoViewIfNeeded();
     expect(qrTextIn(await page.screenshot())).toBe("https://quota.example.com:8444/");
-    // Tailscale has no part in it.
-    await expect(page.getByText("Tailscale must be on")).toHaveCount(0);
     expect((await host.callsTo("save_phone_page")).at(-1)?.args).toMatchObject({
       settings: { port: 1024 },
     });
-    await host.screenshot("settings-phone-other-network");
+    await host.screenshot("settings-phone-own-address");
   });
 
   test("an address the phone page cannot use is said beside the field", async ({
     open,
   }) => {
+    const reason = "Use an address such as https://quota.example.com.";
     const host = await open(
       scenario("settings", {
         phonePage: pageOn(),
         refuse: {
           save_phone_page: {
             kind: "validation_failed",
-            context: {
-              field: "host_names",
-              reason: "Use an address such as quota.example.com.",
-            },
+            context: { field: "host_names", reason },
           },
         },
       }),
       PHONE_PANEL,
     );
     const { page } = host;
-    await page.getByText("Use another private network").click();
+    await page.getByText("Use another address or port").click();
     await page.getByLabel("Address your phone opens").fill("not an address!");
     await page.getByRole("button", { name: "Save" }).click();
-    await expect(page.getByRole("alert")).toHaveText(
-      "Use an address such as quota.example.com.",
-    );
-    await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+    await expect(page.getByRole("alert")).toHaveText(reason);
+    await expect(page.getByRole("radio")).toHaveCount(0);
   });
 });

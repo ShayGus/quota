@@ -1,11 +1,13 @@
-//! The loopback server: who may ask, and what each path answers.
+//! The page's server: who may ask, and what each path answers.
 //!
-//! The server listens on `127.0.0.1` alone. Whatever carries a phone's request
-//! to it, such as Tailscale Serve, runs on this computer. So does every other
-//! program here, and any of them can write any header, so a header can refuse a
-//! request and never admits one. Only a paired phone's cookie admits.
+//! The server listens on every network, so anyone near can ask, and can write
+//! any header. A header can refuse a request and never admits one. Only a
+//! paired phone's cookie admits.
+//!
+//! Most phones ask over plain HTTP, which their own network can read. Tailscale
+//! encrypts what it carries, and an address of the person's own can be HTTPS.
 
-use std::net::Ipv4Addr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -18,7 +20,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tokio::task::JoinSet;
 
 use super::pairing::{Pairing, hash, new_key};
-use super::settings::{addresses, name_of};
+use super::settings::{answers_to, name_of};
 use super::{MAX_PHONES, PhonePageSource, http};
 use http::{Rejection, Request, Response};
 
@@ -26,15 +28,18 @@ use http::{Rejection, Request, Response};
 const MAX_CONNECTIONS: usize = 16;
 /// The `__Host-` prefix makes a browser refuse the cookie unless it is Secure,
 /// for the whole site, and set by this exact host.
-const COOKIE: &str = "__Host-quota_phone";
+const SECURE_COOKIE: &str = "__Host-quota_phone";
+/// The key's name on plain HTTP, where a browser drops a Secure cookie.
+const PLAIN_COOKIE: &str = "quota_phone";
 /// Browsers cap a cookie's life at 400 days. Each day's use renews it.
 const COOKIE_SECONDS: u32 = 400 * 24 * 60 * 60;
 /// A visit is recorded, and the cookie renewed, at most this often.
 const SEEN_EVERY_MINUTES: i64 = 5;
-/// The header Tailscale Serve adds for a signed-in visitor.
+/// The header Tailscale Serve, which runs on this computer, adds for a
+/// signed-in visitor.
 const TAILSCALE_LOGIN: &str = "tailscale-user-login";
 
-const UNKNOWN_HOST: &str = "Quota does not answer at this address. Add it in Quota on your computer, under Settings, Phone.";
+const UNKNOWN_HOST: &str = "Quota does not answer at this address. Scan the QR code in Quota on your computer, under Settings, Phone.";
 const OTHER_LOGIN: &str = "Quota shows this page to another Tailscale sign-in.";
 
 const JSON: &str = "application/json";
@@ -48,9 +53,12 @@ pub(super) struct Site {
     pub(super) pairing: Arc<Mutex<Pairing>>,
 }
 
-/// Opens the listener. The address is a constant: no setting widens it.
+/// Opens the listener on every network of this computer.
 pub(super) async fn listen(port: u16) -> std::io::Result<TcpListener> {
-    TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await
+    // Windows lets two programs share a port when only one of them asks for
+    // every network, and each then gets a part of the visitors.
+    drop(TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?);
+    TcpListener::bind((Ipv4Addr::UNSPECIFIED, port)).await
 }
 
 /// Answers connections until the task is stopped. Stopping it stops every
@@ -64,10 +72,10 @@ pub(super) async fn serve(listener: TcpListener, site: Arc<Site>) {
         };
         while connections.try_join_next().is_some() {}
         match listener.accept().await {
-            Ok((stream, _)) => {
+            Ok((stream, visitor)) => {
                 let site = site.clone();
                 connections.spawn(async move {
-                    answer_connection(stream, &site).await;
+                    answer_connection(stream, visitor.ip(), &site).await;
                     drop(permit);
                 });
             }
@@ -78,9 +86,9 @@ pub(super) async fn serve(listener: TcpListener, site: Arc<Site>) {
     }
 }
 
-async fn answer_connection(mut stream: TcpStream, site: &Site) {
+async fn answer_connection(mut stream: TcpStream, visitor: IpAddr, site: &Site) {
     let response = match http::read_request(&mut stream).await {
-        Ok(request) => site.answer(&request).await,
+        Ok(request) => site.answer(&request, visitor).await,
         Err(Rejection::Status(status)) => Response::refusal(status, "bad_request"),
         Err(Rejection::Gone) => return,
     };
@@ -109,8 +117,8 @@ async fn drain(stream: &mut TcpStream) {
 }
 
 impl Site {
-    async fn answer(&self, request: &Request) -> Response {
-        if let Some(refusal) = self.refuse_visitor(request) {
+    pub(super) async fn answer(&self, request: &Request, visitor: IpAddr) -> Response {
+        if let Some(refusal) = self.refuse_visitor(request, visitor) {
             return refusal;
         }
         match (request.method.as_str(), request.path.as_str()) {
@@ -123,7 +131,7 @@ impl Site {
     }
 
     /// The checks every request passes first, the page's own files included.
-    fn refuse_visitor(&self, request: &Request) -> Option<Response> {
+    fn refuse_visitor(&self, request: &Request, visitor: IpAddr) -> Option<Response> {
         let known_host = request
             .sole_header("host")
             .is_some_and(|host| self.allows_host(host));
@@ -131,23 +139,16 @@ impl Site {
             return Some(refuse(request, 421, "unknown_host", UNKNOWN_HOST));
         }
         let expected = self.config.tailscale_login.as_deref()?;
-        let expected_visitor = request
-            .sole_header(TAILSCALE_LOGIN)
-            .is_some_and(|login| login.eq_ignore_ascii_case(expected));
+        // From anywhere else, the visitor wrote the header themselves.
+        let expected_visitor = visitor.is_loopback()
+            && request
+                .sole_header(TAILSCALE_LOGIN)
+                .is_some_and(|login| login.eq_ignore_ascii_case(expected));
         (!expected_visitor).then(|| refuse(request, 403, "other_login", OTHER_LOGIN))
     }
 
-    /// Whether `authority`, a host with or without a port, is one Quota set up
-    /// or the person typed. This is what stops a web page that points its own
-    /// name at this computer from reading the page through the visitor's
-    /// browser.
     fn allows_host(&self, authority: &str) -> bool {
-        name_of(authority).is_some_and(|name| {
-            addresses(&self.config)
-                .into_iter()
-                .filter_map(name_of)
-                .any(|host| host.eq_ignore_ascii_case(name))
-        })
+        name_of(authority).is_some_and(|name| answers_to(&self.config, name))
     }
 
     fn file(&self, path: &str) -> Response {
@@ -166,7 +167,10 @@ impl Site {
     }
 
     async fn snapshot(&self, request: &Request) -> Response {
-        let Some(key) = request.sole_cookie(COOKIE) else {
+        let sent = [SECURE_COOKIE, PLAIN_COOKIE]
+            .into_iter()
+            .find_map(|name| Some((name, request.sole_cookie(name)?)));
+        let Some((name, key)) = sent else {
             return Response::refusal(401, "unpaired");
         };
         let phone = match self.repository.phone_by_hash(&hash(key)).await {
@@ -185,13 +189,13 @@ impl Site {
         if let Err(error) = self.repository.mark_seen(&phone.id, now).await {
             tracing::warn!(owner = %error.owner, "a phone's visit could not be recorded");
         }
-        response.with_cookie(cookie(key))
+        response.with_cookie(cookie(name, key))
     }
 
     async fn pair(&self, request: &Request) -> Response {
-        if !self.sent_by_the_page(request) {
+        let Some(cookie_name) = self.sent_by_the_page(request) else {
             return Response::refusal(403, "other_origin");
-        }
+        };
         let Some(code) = typed_code(&request.body) else {
             return Response::refusal(400, "bad_request");
         };
@@ -200,9 +204,8 @@ impl Site {
             return Response::refusal(403, "code_refused");
         }
         match self.add_phone(request, now).await {
-            Ok(Some(key)) => {
-                Response::new(200, JSON, br#"{"paired":true}"#.to_vec()).with_cookie(cookie(&key))
-            }
+            Ok(Some(key)) => Response::new(200, JSON, br#"{"paired":true}"#.to_vec())
+                .with_cookie(cookie(cookie_name, &key)),
             Ok(None) => Response::refusal(500, "unavailable"),
             Err(error) => unavailable(&error),
         }
@@ -230,21 +233,24 @@ impl Site {
         Ok(Some(key))
     }
 
-    /// Whether this page's own script sent the code: another site cannot send
-    /// this content type without being asked first, nor forge its origin. A
-    /// page on plain HTTP can be rewritten on its way, so only this computer's
-    /// own may send one.
-    fn sent_by_the_page(&self, request: &Request) -> bool {
-        let own_origin = request
-            .sole_header("origin")
-            .and_then(|origin| origin.split_once("://"))
-            .is_some_and(|(scheme, authority)| {
-                let private = scheme == "https"
-                    || (scheme == "http"
-                        && matches!(name_of(authority), Some("localhost" | "127.0.0.1")));
-                private && self.allows_host(authority)
-            });
-        own_origin && request.sole_header("content-type") == Some(JSON)
+    /// The cookie to answer a code with, or `None` when this page's own script
+    /// did not send it: another site cannot send this content type without
+    /// being asked first, nor forge its origin.
+    fn sent_by_the_page(&self, request: &Request) -> Option<&'static str> {
+        if request.sole_header("content-type") != Some(JSON) {
+            return None;
+        }
+        let (scheme, authority) = request.sole_header("origin")?.split_once("://")?;
+        // Nothing stands between a plain address and this server, so the page's
+        // origin is the very host it asked. A proxy may have changed the host.
+        let direct = request
+            .sole_header("host")
+            .is_some_and(|host| host.eq_ignore_ascii_case(authority));
+        match scheme {
+            "https" if self.allows_host(authority) => Some(SECURE_COOKIE),
+            "http" if direct => Some(PLAIN_COOKIE),
+            _ => None,
+        }
     }
 }
 
@@ -267,8 +273,13 @@ fn unavailable(error: &RepositoryError) -> Response {
     Response::refusal(500, "unavailable")
 }
 
-fn cookie(key: &str) -> String {
-    format!("{COOKIE}={key}; Path=/; Max-Age={COOKIE_SECONDS}; HttpOnly; Secure; SameSite=Strict")
+fn cookie(name: &str, key: &str) -> String {
+    let secure = if name == SECURE_COOKIE {
+        "; Secure"
+    } else {
+        ""
+    };
+    format!("{name}={key}; Path=/; Max-Age={COOKIE_SECONDS}; HttpOnly; SameSite=Strict{secure}")
 }
 
 fn typed_code(body: &[u8]) -> Option<String> {

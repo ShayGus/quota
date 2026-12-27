@@ -1,5 +1,7 @@
 //! What the phone page's settings may hold.
 
+use std::net::Ipv4Addr;
+
 use quota_contracts::{CommandError, PhonePageSettings};
 use quota_core::ports::PhonePageConfig;
 
@@ -9,13 +11,12 @@ use super::invalid;
 const DEFAULT_PORT: u16 = 47_823;
 /// Ports below this need an administrator on most systems.
 const LOWEST_PORT: u16 = 1024;
-/// The port of an address that names none.
-const HTTPS_PORT: u16 = 443;
 const MAX_HOST_NAMES: usize = 5;
-/// How many ports after the usual one are tried before the first setup.
+/// How many ports after the usual one are tried before the first pairing.
 const SPARE_PORTS: u16 = 10;
-/// What every name Tailscale gives a computer ends with.
-const TAILSCALE_SUFFIX: &str = ".ts.net";
+/// What a typed address keeps in front when it is not HTTPS. One without it is,
+/// as every address an earlier version saved was.
+const PLAIN: &str = "http://";
 
 /// The settings before the page was ever set up.
 pub(super) const fn unset() -> PhonePageConfig {
@@ -24,102 +25,46 @@ pub(super) const fn unset() -> PhonePageConfig {
         port: DEFAULT_PORT,
         host_names: Vec::new(),
         tailscale_login: None,
-        tailscale_address: None,
     }
-}
-
-/// Whether Tailscale gives the address. An earlier version asked people to type
-/// the name Tailscale printed, so such a name alone means Tailscale too.
-fn on_tailscale(config: &PhonePageConfig) -> bool {
-    typed_address(config).is_none()
-}
-
-/// Whether the page is on and Tailscale carries it.
-pub(super) fn uses_tailscale(config: &PhonePageConfig) -> bool {
-    config.enabled && on_tailscale(config)
-}
-
-/// The address of the person's own network that a phone opens.
-pub(super) fn typed_address(config: &PhonePageConfig) -> Option<&str> {
-    config
-        .host_names
-        .iter()
-        .map(String::as_str)
-        .find(|address| !is_tailscale(address))
-}
-
-fn is_tailscale(address: &str) -> bool {
-    name_of(address).is_some_and(|name| name.ends_with(TAILSCALE_SUFFIX))
-}
-
-/// The name Tailscale may hold an entry of Quota's under.
-pub(super) fn tailscale_name(config: &PhonePageConfig) -> Option<&str> {
-    let typed = config.host_names.iter().find(|name| is_tailscale(name));
-    config
-        .tailscale_address
-        .as_ref()
-        .or(typed)
-        .and_then(|address| name_of(address))
-}
-
-/// Every address the page answers at.
-pub(super) fn addresses(config: &PhonePageConfig) -> Vec<&str> {
-    let found = config
-        .tailscale_address
-        .as_deref()
-        .filter(|_| on_tailscale(config));
-    config
-        .host_names
-        .iter()
-        .map(String::as_str)
-        .chain(found)
-        .collect()
-}
-
-/// The ports the page may take, the first free one winning. Only a page that
-/// never had an address moves by itself: nothing points at its port yet.
-pub(super) fn ports(config: &PhonePageConfig) -> std::ops::RangeInclusive<u16> {
-    let fresh = config.port == DEFAULT_PORT && addresses(config).is_empty();
-    let spare = if fresh { SPARE_PORTS } else { 0 };
-    config.port..=config.port.saturating_add(spare)
 }
 
 pub(super) fn shown(config: &PhonePageConfig) -> PhonePageSettings {
     PhonePageSettings {
         enabled: config.enabled,
         port: config.port,
-        host_names: if on_tailscale(config) {
-            Vec::new()
-        } else {
-            config.host_names.clone()
-        },
+        host_names: config.host_names.clone(),
     }
 }
 
-/// The saved settings with what the person asked for. What Settings cannot
-/// change is kept: the sign-in limit, and the address Tailscale holds.
-pub(super) fn changed(old: &PhonePageConfig, requested: PhonePageSettings) -> PhonePageConfig {
-    PhonePageConfig {
-        enabled: requested.enabled,
-        port: requested.port,
-        host_names: requested.host_names,
-        tailscale_login: old.tailscale_login.clone(),
-        tailscale_address: old.tailscale_address.clone(),
-    }
+/// The ports to try when the page is turned on. Only a page nobody chose a
+/// port for and no phone knows yet may move by itself.
+pub(super) fn ports(config: &PhonePageConfig, has_phones: bool) -> std::ops::RangeInclusive<u16> {
+    let fresh = config.port == DEFAULT_PORT && config.host_names.is_empty() && !has_phones;
+    let spare = if fresh { SPARE_PORTS } else { 0 };
+    config.port..=config.port.saturating_add(spare)
 }
 
-/// Checks what the person typed and reduces each address to its name and port.
-pub(super) fn validated(settings: &PhonePageSettings) -> Result<PhonePageSettings, CommandError> {
-    if settings.port < LOWEST_PORT {
+/// The saved settings with what the person asked for, each typed address
+/// reduced to what a browser would keep of it. The sign-in limit, which
+/// Settings cannot set, is kept.
+pub(super) fn changed(
+    old: &PhonePageConfig,
+    requested: &PhonePageSettings,
+) -> Result<PhonePageConfig, CommandError> {
+    if requested.port < LOWEST_PORT {
         return Err(invalid("port", "Use a port from 1024 to 65535."));
     }
     let mut host_names: Vec<String> = Vec::new();
-    for typed in &settings.host_names {
+    for typed in &requested.host_names {
         if typed.trim().is_empty() {
             continue;
         }
-        let address = address(typed)
-            .ok_or_else(|| invalid("host_names", "Use an address such as quota.example.com."))?;
+        let address = address(typed).ok_or_else(|| {
+            invalid(
+                "host_names",
+                "Use an address such as https://quota.example.com.",
+            )
+        })?;
         if !host_names.contains(&address) {
             host_names.push(address);
         }
@@ -127,27 +72,34 @@ pub(super) fn validated(settings: &PhonePageSettings) -> Result<PhonePageSetting
     if host_names.len() > MAX_HOST_NAMES {
         return Err(invalid("host_names", "Use at most five addresses."));
     }
-    Ok(PhonePageSettings {
-        enabled: settings.enabled,
-        port: settings.port,
+    Ok(PhonePageConfig {
+        enabled: requested.enabled,
+        port: requested.port,
         host_names,
+        tailscale_login: old.tailscale_login.clone(),
     })
 }
 
-/// The lowercase name in a typed address, with its port when a browser would
-/// show it, or `None` when there is none.
+/// The address to save for a typed one, or `None` when it is not one.
 ///
-/// People paste what their browser shows, so a scheme and path are dropped
-/// rather than refused.
+/// People paste what their browser shows, so a path is dropped rather than
+/// refused.
 fn address(typed: &str) -> Option<String> {
-    let typed = typed.trim();
-    let address = typed.split_once("://").map_or(typed, |(_, rest)| rest);
-    let authority = address.split(['/', '?', '#']).next()?;
-    let name = name_of(authority)?.to_ascii_lowercase();
+    let typed = typed.trim().to_ascii_lowercase();
+    let (scheme, rest) = typed.split_once("://").unwrap_or(("https", &typed));
+    let (prefix, usual_port) = match scheme {
+        "https" => ("", 443),
+        "http" => (PLAIN, 80),
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let name = name_of(authority)?;
     let port = authority
         .split_once(':')
         .and_then(|(_, port)| port.parse().ok())
-        .unwrap_or(HTTPS_PORT);
+        .filter(|port| *port != usual_port)
+        .map(|port: u16| format!(":{port}"))
+        .unwrap_or_default();
     let valid = name.len() <= 253
         && name.split('.').all(|label| {
             !label.is_empty()
@@ -158,16 +110,37 @@ fn address(typed: &str) -> Option<String> {
                     .bytes()
                     .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
         });
-    valid.then(|| joined(&name, port))
+    valid.then(|| format!("{prefix}{name}{port}"))
 }
 
-/// `name` with `port`, which is left out when it is the one a browser assumes.
-pub(super) fn joined(name: &str, port: u16) -> String {
-    if port == HTTPS_PORT {
-        name.to_owned()
+/// The whole address a phone opens for a saved one.
+pub(super) fn url(saved: &str) -> String {
+    if saved.starts_with(PLAIN) {
+        format!("{saved}/")
     } else {
-        format!("{name}:{port}")
+        format!("https://{saved}/")
     }
+}
+
+/// Whether the page answers a request for `name`.
+///
+/// This stops a web page that points its own name at this computer from asking
+/// for the page through the visitor's browser. Such a page needs a name it
+/// controls, so a bare number is safe, and so is a name only Tailscale can
+/// point anywhere.
+pub(super) fn answers_to(config: &PhonePageConfig, name: &str) -> bool {
+    name.parse::<Ipv4Addr>().is_ok()
+        || is_tailscale_name(&name.to_ascii_lowercase())
+        || config
+            .host_names
+            .iter()
+            .filter_map(|saved| name_of(saved.strip_prefix(PLAIN).unwrap_or(saved)))
+            .any(|own| own.eq_ignore_ascii_case(name))
+}
+
+/// Whether `name`, in lowercase, is one Tailscale gives a computer.
+pub(super) fn is_tailscale_name(name: &str) -> bool {
+    name.ends_with(".ts.net")
 }
 
 /// The name in `authority`, a host with or without a port, or `None` when what

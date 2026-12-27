@@ -34,9 +34,6 @@ pub const PHONE_PAGE_VERSION: u32 = 7;
 /// The version that adds counted tokens and the settings behind them.
 pub const TOKEN_COUNTS_VERSION: u32 = 8;
 
-/// The version that adds the phone page's own Tailscale address.
-pub const PHONE_TAILSCALE_ADDRESS_VERSION: u32 = 9;
-
 /// Every migration, in application order.
 ///
 /// Each entry is `(version, statements)`. A statement list is executed as one
@@ -73,10 +70,6 @@ pub const MIGRATIONS: &[(u32, &str)] = &[
     (
         TOKEN_COUNTS_VERSION,
         include_str!("../../migrations/0008_token_counts.sql"),
-    ),
-    (
-        PHONE_TAILSCALE_ADDRESS_VERSION,
-        include_str!("../../migrations/0009_phone_tailscale_address.sql"),
     ),
 ];
 

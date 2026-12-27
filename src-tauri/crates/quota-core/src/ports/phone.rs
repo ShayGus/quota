@@ -10,17 +10,14 @@ use super::RepositoryError;
 pub struct PhonePageConfig {
     /// Whether the page is served at all.
     pub enabled: bool,
-    /// The loopback port it is served on.
+    /// The port it is served on.
     pub port: u16,
-    /// The addresses the person typed, lowercase, each with its port when it
-    /// is not 443. Empty while Tailscale gives the address.
+    /// The addresses the person typed, lowercase: a name, with its port when it
+    /// is not the usual one, and `http://` in front when it is not HTTPS.
     pub host_names: Vec<String>,
     /// The Tailscale sign-in every request must also carry. Only a version
     /// that could still set one left it here.
     pub tailscale_login: Option<String>,
-    /// The address Quota set up with Tailscale, with its port when it is not
-    /// 443. While it is kept, Tailscale may hold an entry of Quota's.
-    pub tailscale_address: Option<String>,
 }
 
 /// One paired phone. It carries no key: only the store holds the key's hash.

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "settings-capability",
-  "description": "The settings window. It manages accounts and preferences, and it drives the overview window's mode, topmost flag and usage pages, and switches between the full window and the mini widget. It moves by its own header, registers or removes the login item, and it asks the overview to show the add-account wizard or an account's details. It may open the prefilled bug-report issue and copy the bug-report prompt. It turns the phone page and its private Tailscale address on or off, pairs phones and removes them, ends a saved sign-in limit, and may open two fixed Tailscale pages and copy one fixed command. It turns reading tool logs for token counts on or off, chooses their folders, deletes those counts, and saves or removes a token key. It may not read the account snapshot for ranking beyond what the shared commands return.",
+  "description": "The settings window. It manages accounts and preferences, and it drives the overview window's mode, topmost flag and usage pages, and switches between the full window and the mini widget. It moves by its own header, registers or removes the login item, and it asks the overview to show the add-account wizard or an account's details. It may open the prefilled bug-report issue and copy the bug-report prompt. It turns the phone page on or off, reads this computer's own addresses to show one as a QR code, pairs phones and removes them, and ends a saved sign-in limit. It turns reading tool logs for token counts on or off, chooses their folders, deletes those counts, and saves or removes a token key. It may not read the account snapshot for ranking beyond what the shared commands return.",
   "windows": ["settings"],
   "permissions": [
     "core:default",
@@ -45,8 +45,7 @@
     "allow-cancel-phone-pairing",
     "allow-remove-phone",
     "allow-remove-phone-login-limit",
-    "allow-open-tailscale-page",
-    "allow-copy-tailscale-command",
+    "allow-phone-addresses",
     "allow-get-token-settings",
     "allow-save-token-logs",
     "allow-clear-token-logs",

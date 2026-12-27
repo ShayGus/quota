@@ -37,12 +37,12 @@ export function PhoneApp(): JSX.Element {
         ) : answer.kind === "refused" ? (
           <Message
             title="Quota does not show this page to you"
-            text="It answers one address and one Tailscale sign-in, both shown in Quota on the computer, under Settings, Phone."
+            text="Scan the QR code in Quota on the computer, under Settings, Phone. A Tailscale limit saved there can also refuse you."
           />
         ) : (
           <Message
             title="Your computer did not answer"
-            text="Check that it is on, that Quota is running, and that this phone is on your private network."
+            text="Check that it is on, that Quota is running, and that this phone is on the same network or on Tailscale."
           />
         )}
       </main>

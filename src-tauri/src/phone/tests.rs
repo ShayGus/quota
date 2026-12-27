@@ -1,9 +1,8 @@
 //! The phone page's lock, driven over real connections.
 //!
-//! Intent: the page is off by default and served on this computer only; a
-//! short one-time code pairs a phone; a removed phone is refused; a header can
-//! refuse a request and never admits one, because any local program can write
-//! one.
+//! Intent: the page is off by default; a short one-time code pairs a phone; a removed phone is
+//! refused; a header can refuse a request and never admits one, because any
+//! visitor can write one.
 
 use std::fmt::Write as _;
 use std::future::Future;
@@ -12,25 +11,21 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
-use quota_contracts::{
-    CommandError, PhonePage, PhonePageSettings, PhonePageState, PhonePairing, PhoneProblem,
-};
+use quota_contracts::{CommandError, PhonePage, PhonePageSettings, PhonePageState};
 use quota_core::clock::TestClock;
 use quota_core::ports::PhonePageConfig;
 use quota_domain::preferences::{AccountSort, IndicatorStyle};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-use super::address::Reach;
-use super::tailscale::Tailscale;
+use super::addresses::Tailscale;
 use super::{PhonePageService, PhonePageSource, server};
 
-/// An address of a private network that is not Tailscale, so nothing asks for
-/// that program.
-const HOST: &str = "quota.example.com";
+/// An address of the person's own, served over HTTPS by a proxy.
+pub(super) const HOST: &str = "quota.example.com";
 pub(super) const LOGIN: &str = "robin@example.test";
 
-struct EmptyOverview;
+pub(super) struct EmptyOverview;
 
 impl PhonePageSource for EmptyOverview {
     fn page(&self) -> Pin<Box<dyn Future<Output = PhonePage> + Send + '_>> {
@@ -53,14 +48,14 @@ impl PhonePageSource for EmptyOverview {
     }
 }
 
-fn start() -> DateTime<Utc> {
+pub(super) fn start() -> DateTime<Utc> {
     "2026-12-01T12:00:00Z".parse().unwrap()
 }
 
 /// One phone page over its own database, on a port the system picked.
 pub(super) struct Fixture {
     pub(super) service: PhonePageService,
-    clock: TestClock,
+    pub(super) clock: TestClock,
     pub(super) port: u16,
     pub(super) directory: PathBuf,
 }
@@ -74,19 +69,9 @@ impl Drop for Fixture {
 
 impl Fixture {
     /// A page that was never set up, on a computer without Tailscale.
-    async fn stopped() -> Self {
+    pub(super) async fn stopped() -> Self {
         let directory = std::env::temp_dir().join(format!("quota-phone-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&directory).unwrap();
-        let reach = Reach {
-            tailscale: Tailscale::At(directory.join("no-tailscale")),
-            door: None,
-            patience: std::time::Duration::ZERO,
-        };
-        Self::over(directory, reach).await
-    }
-
-    /// The page over the database in `directory`, as after a restart.
-    pub(super) async fn over(directory: PathBuf, reach: Reach) -> Self {
         let pool = quota_persistence::sqlite::open_pool(
             &directory.join("quota.sqlite"),
             quota_persistence::SqlitePoolSettings::default(),
@@ -101,7 +86,7 @@ impl Fixture {
         );
         let clock = TestClock::new(start());
         let service = PhonePageService {
-            reach,
+            tailscale: Tailscale::At(directory.join("no-tailscale")),
             ..PhonePageService::new(
                 Arc::new(repository),
                 Arc::new(EmptyOverview),
@@ -116,7 +101,7 @@ impl Fixture {
         }
     }
 
-    async fn serving(tailscale_login: Option<&str>) -> Self {
+    pub(super) async fn serving(tailscale_login: Option<&str>) -> Self {
         let mut fixture = Self::stopped().await;
         let listener = server::listen(0).await.unwrap();
         fixture.port = listener.local_addr().unwrap().port();
@@ -125,7 +110,6 @@ impl Fixture {
             port: fixture.port,
             host_names: vec![HOST.to_owned()],
             tailscale_login: tailscale_login.map(str::to_owned),
-            tailscale_address: None,
         };
         let mut running = fixture.service.running.lock().await;
         running.server = Some(fixture.service.start(listener, config.clone()));
@@ -136,7 +120,7 @@ impl Fixture {
     }
 
     /// Sends `head` and `body` as they are, and returns the status and answer.
-    async fn send(&self, line: &str, headers: &[&str], body: &str) -> (u16, String) {
+    pub(super) async fn send(&self, line: &str, headers: &[&str], body: &str) -> (u16, String) {
         let mut stream = TcpStream::connect(("127.0.0.1", self.port)).await.unwrap();
         let mut request = format!("{line} HTTP/1.1\r\n");
         for header in headers {
@@ -176,14 +160,8 @@ impl Fixture {
     }
 
     /// The code Settings would show.
-    async fn code(&self) -> String {
-        match self.service.start_pairing().await.unwrap() {
-            PhonePairing::Ready(pairing) => {
-                assert_eq!(pairing.address, format!("https://{HOST}/"));
-                pairing.code
-            }
-            other => panic!("no code: {other:?}"),
-        }
+    pub(super) async fn code(&self) -> String {
+        self.service.start_pairing().await.unwrap().code
     }
 
     /// Pairs a phone and returns the cookie its browser would send back.
@@ -195,7 +173,7 @@ impl Fixture {
     }
 }
 
-fn cookie_of(answer: &str) -> Option<String> {
+pub(super) fn cookie_of(answer: &str) -> Option<String> {
     let line = answer
         .lines()
         .find_map(|line| line.strip_prefix("Set-Cookie: "))?;
@@ -212,14 +190,15 @@ fn wrong(code: &str) -> &'static str {
 }
 
 #[tokio::test]
-async fn the_page_is_off_until_it_is_turned_on_and_given_an_address() {
+async fn the_page_is_off_until_it_is_turned_on_and_then_needs_nothing_else() {
     let fixture = Fixture::stopped().await;
     fixture.service.restore().await;
     let first = fixture.service.status().await.unwrap();
     assert!(!first.settings.enabled);
     assert_eq!(first.state, PhonePageState::Off);
+    fixture.service.start_pairing().await.unwrap_err();
 
-    let on_without_an_address = fixture
+    let on = fixture
         .service
         .save(PhonePageSettings {
             enabled: true,
@@ -227,17 +206,8 @@ async fn the_page_is_off_until_it_is_turned_on_and_given_an_address() {
         })
         .await
         .unwrap();
-    assert_eq!(on_without_an_address.state, PhonePageState::NeedsAddress);
-    assert_eq!(
-        fixture.service.start_pairing().await.unwrap(),
-        PhonePairing::NotReady(PhoneProblem::TailscaleMissing)
-    );
-}
-
-#[tokio::test]
-async fn the_listener_is_on_this_computer_only() {
-    let listener = server::listen(0).await.unwrap();
-    assert_eq!(listener.local_addr().unwrap().ip().to_string(), "127.0.0.1");
+    assert_eq!(on.state, PhonePageState::Serving);
+    fixture.service.start_pairing().await.unwrap();
 }
 
 #[tokio::test]
@@ -270,7 +240,7 @@ async fn a_taken_port_is_reported_and_turning_the_page_off_closes_it() {
 }
 
 #[tokio::test]
-async fn an_address_is_reduced_to_its_name_and_port_and_a_wrong_one_is_refused() {
+async fn a_typed_address_keeps_what_a_browser_would_and_a_wrong_one_is_refused() {
     let fixture = Fixture::stopped().await;
     let mut settings = fixture.service.status().await.unwrap().settings;
     settings.host_names = vec![
@@ -278,9 +248,17 @@ async fn an_address_is_reduced_to_its_name_and_port_and_a_wrong_one_is_refused()
         String::new(),
         HOST.to_owned(),
         "https://quota.example.com:8444/".to_owned(),
+        "http://quota.example.com:443".to_owned(),
     ];
     let saved = fixture.service.save(settings.clone()).await.unwrap();
-    assert_eq!(saved.settings.host_names, [HOST, "quota.example.com:8444"]);
+    assert_eq!(
+        saved.settings.host_names,
+        [
+            HOST,
+            "quota.example.com:8444",
+            "http://quota.example.com:443"
+        ]
+    );
 
     for wrong in [
         "*",
@@ -288,6 +266,7 @@ async fn an_address_is_reduced_to_its_name_and_port_and_a_wrong_one_is_refused()
         "a..b",
         "-a.example",
         "https://",
+        "ftp://quota.example.com",
         "https://quota.example.com:443@evil.example",
     ] {
         settings.host_names = vec![wrong.to_owned()];
@@ -446,9 +425,7 @@ async fn a_missing_repeated_or_other_login_is_refused_even_when_paired() {
 #[tokio::test]
 async fn a_request_for_another_address_is_refused() {
     let fixture = Fixture::serving(None).await;
-    let port = fixture.port;
     let ours = format!("Host: {HOST}");
-    let direct = format!("Host: 127.0.0.1:{port}");
     let not_ports = ["443@attacker.example", "", "0", "65536", "+443", "1:443"]
         .map(|port| format!("Host: {HOST}:{port}"));
     for header in &not_ports {
@@ -457,7 +434,8 @@ async fn a_request_for_another_address_is_refused() {
     }
     for headers in [
         vec!["Host: attacker.example"],
-        vec![direct.as_str()],
+        vec!["Host: 192.168.1.20.attacker.example"],
+        vec!["Host: my-computer.example.ts.net.attacker.example"],
         vec![ours.as_str(), "Host: attacker.example"],
         vec![],
     ] {
@@ -474,12 +452,17 @@ async fn another_site_cannot_send_a_code_and_nothing_else_is_accepted() {
     let code = fixture.code().await;
     let host = format!("Host: {HOST}");
     let own = format!("Origin: https://{HOST}");
-    let unprotected = format!("Origin: http://{HOST}");
+    let plain = "Host: 192.168.1.20:47823";
     let body = format!(r#"{{"code":"{code}"}}"#);
     for headers in [
         vec![
-            host.as_str(),
-            unprotected.as_str(),
+            plain,
+            "Origin: http://192.168.1.66:47823",
+            "Content-Type: application/json",
+        ],
+        vec![
+            plain,
+            "Origin: http://192.168.1.20",
             "Content-Type: application/json",
         ],
         vec![

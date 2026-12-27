@@ -13,10 +13,9 @@
 //! address is read the same way, from `QUOTA_E2E_UPDATE_ENDPOINT`; the updater
 //! never reads the environment either.
 //!
-//! The Tailscale program is always a stand-in here, so no journey can touch the
+//! The Tailscale program is always a stand-in here, so no journey reads the
 //! network of the person running it: the one `QUOTA_E2E_TAILSCALE` names, or
-//! none, as on a computer without Tailscale. `QUOTA_E2E_TAILSCALE_DOOR` is where
-//! requests for the address it gives are sent.
+//! none, as on a computer without Tailscale.
 
 use std::process::ExitCode;
 
@@ -30,9 +29,6 @@ fn main() -> ExitCode {
         quota_desktop_lib::updates::retarget_for_tests(&endpoint);
     }
     let tailscale = std::env::var_os("QUOTA_E2E_TAILSCALE").unwrap_or_default();
-    quota_desktop_lib::phone::retarget_for_tests(
-        tailscale.into(),
-        std::env::var("QUOTA_E2E_TAILSCALE_DOOR").ok(),
-    );
+    quota_desktop_lib::phone::retarget_for_tests(tailscale.into());
     quota_desktop_lib::run()
 }
