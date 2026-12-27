@@ -97,7 +97,7 @@ impl PhonePageService {
     pub async fn restore(&self) {
         let mut running = self.running.lock().await;
         match self.repository.load_config().await {
-            Ok(Some(config)) => self.apply(&mut running, config).await,
+            Ok(Some(config)) => self.apply(&mut running, config, None).await,
             Ok(None) => {}
             Err(error) => {
                 running.state = PhonePageState::Failed {
@@ -118,10 +118,14 @@ impl PhonePageService {
     ) -> Result<PhonePageStatus, CommandError> {
         let mut running = self.running.lock().await;
         let mut config = settings::changed(&running.config, &requested)?;
+        let mut held = None;
         if config.enabled && !running.config.enabled {
-            config.port = self.free_port(&config).await?;
+            held = self.free_port(&config).await?;
+            if let Some(address) = held.as_ref().and_then(|held| held.local_addr().ok()) {
+                config.port = address.port();
+            }
         }
-        self.store_and_apply(&mut running, config).await?;
+        self.store_and_apply(&mut running, config, held).await?;
         drop(running);
         self.status().await
     }
@@ -216,42 +220,52 @@ impl PhonePageService {
             tailscale_login: None,
             ..running.config.clone()
         };
-        self.store_and_apply(&mut running, config).await?;
+        self.store_and_apply(&mut running, config, None).await?;
         drop(running);
         self.status().await
     }
 
-    /// The first port the page may take that nothing else holds, or its own
-    /// when all are held, which opening it then reports.
-    async fn free_port(&self, config: &PhonePageConfig) -> Result<u16, CommandError> {
+    /// Holds the first port the page may take that nothing else has. `None`
+    /// when all are taken, which opening its own then reports.
+    async fn free_port(
+        &self,
+        config: &PhonePageConfig,
+    ) -> Result<Option<TcpListener>, CommandError> {
         let phones = self
             .repository
             .phones()
             .await
             .map_err(|error| persistence(&error))?;
         for port in settings::ports(config, !phones.is_empty()) {
-            if server::listen(port).await.is_ok() {
-                return Ok(port);
+            if let Ok(listener) = server::listen(port).await {
+                return Ok(Some(listener));
             }
         }
-        Ok(config.port)
+        Ok(None)
     }
 
     async fn store_and_apply(
         &self,
         running: &mut Running,
         config: PhonePageConfig,
+        held: Option<TcpListener>,
     ) -> Result<(), CommandError> {
         self.repository
             .save_config(&config)
             .await
             .map_err(|error| persistence(&error))?;
-        self.apply(running, config).await;
+        self.apply(running, config, held).await;
         Ok(())
     }
 
-    /// Stops the running server, then starts one for `config` if it asks.
-    async fn apply(&self, running: &mut Running, config: PhonePageConfig) {
+    /// Stops the running server, then starts one for `config` if it asks, on
+    /// `held` when its port is open already.
+    async fn apply(
+        &self,
+        running: &mut Running,
+        config: PhonePageConfig,
+        held: Option<TcpListener>,
+    ) {
         if let Some(server) = running.server.take() {
             server.abort();
             // The port is free only once the task has dropped its listener, so
@@ -262,7 +276,7 @@ impl PhonePageService {
         self.pairing.lock().await.cancel();
         running.state = PhonePageState::Off;
         if config.enabled {
-            running.state = self.open(&mut running.server, &config).await;
+            running.state = self.open(&mut running.server, &config, held).await;
         }
         running.config = config;
     }
@@ -271,8 +285,14 @@ impl PhonePageService {
         &self,
         server: &mut Option<JoinHandle<()>>,
         config: &PhonePageConfig,
+        held: Option<TcpListener>,
     ) -> PhonePageState {
-        match server::listen(config.port).await {
+        // A port let go and opened again could be another program's by then.
+        let listener = match held {
+            Some(held) => Ok(held),
+            None => server::listen(config.port).await,
+        };
+        match listener {
             Ok(listener) => {
                 *server = Some(self.start(listener, config.clone()));
                 PhonePageState::Serving
