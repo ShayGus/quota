@@ -10,6 +10,7 @@ pub mod commands_groups;
 pub mod commands_phone;
 pub mod commands_prefs;
 pub mod commands_report;
+pub mod commands_tokens;
 pub mod commands_update;
 pub mod commands_window;
 pub mod events;

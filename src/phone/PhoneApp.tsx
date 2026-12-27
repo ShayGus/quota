@@ -9,6 +9,7 @@ import { useState, type JSX } from "react";
 import { GroupCard } from "../features/overview/GroupCard";
 import type { OverviewItem } from "../features/overview/items";
 import { ProviderCard } from "../features/overview/ProviderCard";
+import { TokensUsed } from "../features/tokens/TokensUsed";
 import type { PhonePage } from "../generated/bindings";
 import { formatAge } from "../shared/format/duration";
 import { Icon, Logo } from "../shared/ui/Icon";
@@ -64,7 +65,7 @@ function Message({
   );
 }
 
-/** Every account's allowance. */
+/** Every account's allowance, then the tokens used, apart from it. */
 function AccountUse({
   page,
   keptSince,
@@ -105,30 +106,47 @@ function AccountUse({
         usagePage={usagePages.get(item.entry.account.account_id) ?? null}
       />
     );
+  const cursor = page.accounts.find(({ provider_id }) => provider_id === "cursor");
   return (
-    <section aria-labelledby="account-use">
-      <h2 id="account-use">Account use</h2>
-      {keptSince === null ? null : (
-        <div className="banner" role="status">
-          <Icon name="clock" />
-          <div>
-            Your computer is not answering. This page is from {formatAge(keptSince, now)}.
+    <>
+      <section aria-labelledby="account-use">
+        <h2 id="account-use">Account use</h2>
+        {keptSince === null ? null : (
+          <div className="banner" role="status">
+            <Icon name="clock" />
+            <div>
+              Your computer is not answering. This page is from{" "}
+              {formatAge(keptSince, now)}.
+            </div>
           </div>
-        </div>
-      )}
-      {page.monitoring_paused ? (
-        <div className="banner neutral">
-          <Icon name="pause" />
-          <div>Monitoring is paused. Values are last known.</div>
-        </div>
-      ) : null}
-      {items.length === 0 ? (
-        <p className="phone-note">
-          Add an account in Quota on your computer to see it here.
-        </p>
-      ) : (
-        <div className="cards">{items.map(card)}</div>
-      )}
-    </section>
+        )}
+        {page.monitoring_paused ? (
+          <div className="banner neutral">
+            <Icon name="pause" />
+            <div>Monitoring is paused. Values are last known.</div>
+          </div>
+        ) : null}
+        {items.length === 0 ? (
+          <p className="phone-note">
+            Add an account in Quota on your computer to see it here.
+          </p>
+        ) : (
+          <div className="cards">{items.map(card)}</div>
+        )}
+      </section>
+      <TokensUsed
+        sources={page.tokens.map((reading) => ({ reading, label: reading.name }))}
+        computer="Your computer"
+        now={now}
+        cursorPage={
+          cursor?.usage_page == null ? null : (
+            <a href={cursor.usage_page} target="_blank" rel="noopener noreferrer">
+              See Cursor&apos;s tokens on its usage page
+              <Icon name="external" />
+            </a>
+          )
+        }
+      />
+    </>
   );
 }

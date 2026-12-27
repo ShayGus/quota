@@ -36,6 +36,13 @@ quota and auth-status methods only: never start a conversation or a turn, never 
 reset credit, never send a credit-request email, and never invoke a tool to obtain a
 reading.
 
+**Token counts** come from `GET /backend-api/wham/profiles/me`, the route behind the app
+server's `account/usage/read`: lifetime tokens and one total a day, for the whole account.
+The same answer names the person's profile; Quota decodes only the token fields and the
+date they are as of. Codex gives no input, output or cached split, and a day it leaves out
+is unknown. The route is undocumented, was read from the published Codex source, and has
+been tested with recorded answers only.
+
 ## Claude
 
 | Property                  | Value                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -179,6 +186,14 @@ balance, measured from the last top-up Quota saw (`quota_domain::balance`):
   is often created only so Quota can read the account. A key that the credits endpoint
   refuses has no balance, so its limit is always shown.
 
+**Token counts** come from `GET /api/v1/activity`, which is documented and lists the last
+30 completed UTC days, a row for each day, model and endpoint. It answers only a
+management key, so Quota asks for one apart from the account's own key and stores it the
+same way, in the credential store. A workspace key with only `activity:read` is enough.
+The answer does not say whether it covers one workspace or the whole account, so the
+person says which when they add the key. Prompt tokens include cached ones; Quota
+subtracts them, so input and cached stand apart. Tested with recorded answers only.
+
 ## Z.ai GLM Coding Plan
 
 | Property                  | Value                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -195,6 +210,9 @@ balance, measured from the last top-up Quota saw (`quota_domain::balance`):
 Five hours is the session window, one week the weekly and one month the monthly; a count
 against an allowance is kept in its unit, and the rounded `percentage` is used only
 without one. Web tool requests are their own allowance, scoped `web-tools`.
+
+Z.ai's own plug-in also calls `/api/monitor/usage/model-usage`. No answer from it has been
+seen here, so Quota shows no Z.ai token counts.
 
 ## MiniMax Coding Plan
 
@@ -313,6 +331,31 @@ a default feature set, and `cargo xtask check-release` fails the same way, so a 
 artifact cannot serve fixture data. Automated tests use sanitized recorded schemas and a
 bounded local fake transport; they never require a live paid account.
 
+## Token counts from logs
+
+Claude Code, OpenCode, the Kimi CLI and the Grok CLI write what each reply used into their
+own logs. Quota can count those on this computer, in the folders the person lists. It is
+off until they turn it on.
+
+| Tool        | What is read                                                                           | Default folder                                    | A record is counted once by                                     |
+| ----------- | -------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------- |
+| Claude Code | `*.jsonl` transcripts, `message.usage`                                                 | `~/.claude/projects`, `~/.config/claude/projects` | message and request id                                          |
+| OpenCode    | the message tables of its database, opened read-only, and older `message/*.json` files | `~/.local/share/opencode`                         | message id                                                      |
+| Kimi        | `wire.jsonl`, token usage records                                                      | `~/.kimi/sessions`, `~/.kimi-code/sessions`       | session and message id, or its time and size where it has no id |
+| Grok        | session update records                                                                 | `~/.grok/sessions`                                | event id, or session and time, with the model                   |
+
+The tools' own variables (`CLAUDE_CONFIG_DIR`, `XDG_DATA_HOME`, `GROK_HOME` and the like)
+add folders to the suggestions. On Windows the home folders inside a WSL distribution are
+suggested and read only while that distribution already runs; Quota never starts one. An
+OpenCode database inside WSL is read as an unchanging file, so its newest messages may
+show late.
+
+The decoders take token numbers, model, time and record ids. They have no field for a
+message's text, so none is kept, logged or shown. Nothing is estimated from the length of
+a text or from a percentage.
+
+Cursor gives Quota no token counts, so the overview only links to its usage page.
+
 ## Decoder rules common to every provider
 
 A decoder maps provider fields into domain types and nothing else. It does not decide
@@ -336,8 +379,9 @@ display text, and it does not invent a value. Specifically:
 ## Not implemented: multi-profile discovery
 
 Quota does not scan for accounts. It does not read a browser profile, decrypt a cookie,
-walk a WSL distribution, or run a prompt-based probe to find a signed-in session. A person
-names the provider and the profile they want, and the connector asks that one source.
+search a WSL distribution for sign-ins, or run a prompt-based probe to find a signed-in
+session. A person names the provider and the profile they want, and the connector asks
+that one source.
 
 This is the specification's own boundary, not a shortcut. Spec 7.10 excludes "automatic
 cookie decryption, browser-profile scanning, challenge bypasses, and prompt-based CLI

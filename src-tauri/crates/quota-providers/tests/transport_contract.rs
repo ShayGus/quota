@@ -11,8 +11,10 @@
 
 use std::time::Duration;
 
-use quota_core::ports::Secret;
+use quota_core::ports::{ReadContext, Secret};
+use quota_domain::ids::ConnectionAttemptId;
 use quota_domain::provider::ProviderId;
+use quota_domain::tokens::TokenScope;
 use quota_providers::{ProviderRegistry, retarget};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -73,6 +75,22 @@ async fn external_callers_retarget_get_json_post_and_form_post() {
             authorization.verification_uri,
             "https://auth.meta.com/device"
         );
+        let openrouter = registry
+            .provider(ProviderId::Openrouter)
+            .expect("OpenRouter");
+        let tokens = openrouter
+            .read_tokens_with(
+                &Secret::new("fixture-management-key".to_owned()),
+                TokenScope::OneWorkspace,
+                ReadContext {
+                    attempt_id: ConnectionAttemptId::generate(),
+                    deadline: None,
+                },
+            )
+            .await
+            .expect("a local activity report");
+        assert_eq!(tokens.scope, TokenScope::OneWorkspace);
+        assert_eq!(tokens.days.len(), 1);
         server.await.expect("the server completed");
     })
     .await
@@ -98,6 +116,12 @@ async fn serve(listener: TcpListener) {
             Some("application/x-www-form-urlencoded"),
             "client_id=1031625952748946",
             r#"{"device_code":"fixture-device","user_code":"FIXTURE","verification_uri":"https://auth.meta.com/device"}"#,
+        ),
+        (
+            "GET /api/v1/activity HTTP/1.1\r\n",
+            None,
+            "",
+            r#"{"data":[{"date":"2026-12-23","model":"openai/gpt-4.1","prompt_tokens":50,"completion_tokens":125,"cached_tokens":10}]}"#,
         ),
     ] {
         let (stream, _) = listener.accept().await.expect("a provider request");

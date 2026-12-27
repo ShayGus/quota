@@ -17,6 +17,8 @@ import type {
   Preferences,
   ProviderId,
   QuotaWindow,
+  TokenCounts,
+  TokenReading,
   UnrankedReason,
   VerifiedCandidate,
 } from "../src/generated/bindings";
@@ -341,5 +343,140 @@ export function awaitingConfirmation(
     attemptId,
     revision,
     progress: { kind: "awaiting_confirmation", context: { candidate: held } },
+  };
+}
+
+/** One period's tokens; a part left out is unknown. */
+function tokens(counts: Partial<TokenCounts>): TokenCounts {
+  return {
+    total: null,
+    input: null,
+    output: null,
+    cached: null,
+    cache_written: null,
+    ...counts,
+  };
+}
+
+/** Codex's own totals for `acct-codex`: no parts, and a last day not given yet. */
+export function codexTokens(): TokenReading {
+  return {
+    id: "acct-codex",
+    name: "Personal Codex",
+    source: { kind: "codex_account" },
+    scope: "whole_account",
+    days: "utc",
+    since: "2026-07-03",
+    through: "2026-09-30",
+    read_at: "2026-10-01T11:40:00.000Z",
+    problem: null,
+    periods: [
+      { kind: "day", counts: tokens({}) },
+      { kind: "week", counts: tokens({ total: 9_214_300 }) },
+      { kind: "month", counts: tokens({ total: 31_406_112 }) },
+      { kind: "lifetime", counts: tokens({ total: 412_880_954 }) },
+    ],
+    models: [],
+  };
+}
+
+/** OpenRouter's activity for `acct-openrouter`, whose first use was 20 days ago. */
+export function openRouterTokens(): TokenReading {
+  return {
+    id: "acct-openrouter",
+    name: "Side project",
+    source: { kind: "openrouter_activity" },
+    scope: "one_workspace",
+    days: "utc",
+    since: "2026-09-11",
+    through: "2026-09-30",
+    read_at: "2026-10-01T11:40:00.000Z",
+    problem: null,
+    periods: [
+      {
+        kind: "day",
+        counts: tokens({ total: 48_210, input: 31_900, output: 6_310, cached: 10_000 }),
+      },
+      {
+        kind: "week",
+        counts: tokens({
+          total: 402_118,
+          input: 260_000,
+          output: 52_118,
+          cached: 90_000,
+        }),
+      },
+      {
+        kind: "month",
+        counts: tokens({
+          total: 1_120_450,
+          input: 720_000,
+          output: 150_450,
+          cached: 250_000,
+        }),
+      },
+    ],
+    models: [
+      {
+        model: "openai/gpt-5.2",
+        counts: tokens({ total: 900_450 }),
+      },
+      {
+        model: "qwen/qwen3-coder",
+        counts: tokens({ total: 220_000 }),
+      },
+    ],
+  };
+}
+
+/** What Claude Code's logs on the computer hold, today included. */
+export function claudeCodeTokens(): TokenReading {
+  return {
+    id: "claude_code",
+    name: null,
+    source: { kind: "logs", tool: "claude_code" },
+    scope: "this_computer",
+    days: "local",
+    since: "2026-08-20",
+    through: "2026-10-01",
+    read_at: "2026-10-01T11:58:00.000Z",
+    problem: null,
+    periods: [
+      {
+        kind: "day",
+        counts: tokens({
+          total: 2_530_400,
+          input: 12_300,
+          output: 48_100,
+          cached: 2_310_000,
+          cache_written: 160_000,
+        }),
+      },
+      {
+        kind: "week",
+        counts: tokens({
+          total: 21_604_000,
+          input: 104_000,
+          output: 390_000,
+          cached: 19_800_000,
+          cache_written: 1_310_000,
+        }),
+      },
+      {
+        kind: "month",
+        counts: tokens({
+          total: 88_120_000,
+          input: 420_000,
+          output: 1_600_000,
+          cached: 80_900_000,
+          cache_written: 5_200_000,
+        }),
+      },
+    ],
+    models: [
+      { model: "claude-opus-4-8", counts: tokens({ total: 71_020_000 }) },
+      { model: "claude-sonnet-5", counts: tokens({ total: 15_000_000 }) },
+      { model: "claude-haiku-4-5", counts: tokens({ total: 2_100_000 }) },
+    ],
   };
 }

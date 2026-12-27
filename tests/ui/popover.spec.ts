@@ -1,10 +1,18 @@
 /**
  * The main popover: several accounts, each in the state the UI really has.
  */
-import { account, percent, window as quotaWindow } from "../fixtures";
+import {
+  account,
+  claudeCodeTokens,
+  codexTokens,
+  openRouterTokens,
+  percent,
+  window as quotaWindow,
+} from "../fixtures";
 import { expect, test } from "./harness";
 import {
   antigravityAccount,
+  heroAccounts,
   overviewAccounts,
   scenario,
   typeSafeAccount,
@@ -53,6 +61,39 @@ test.describe("popover", () => {
     await host.screenshotFull("account-detail");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("article")).toHaveCount(7);
+  });
+
+  // Asked for: token counts apart from account use, each with its scope.
+  test("tokens used stand under the limits, one card a source", async ({ open }) => {
+    const host = await open(
+      scenario("overview", {
+        accounts: heroAccounts(),
+        tokenReadings: [codexTokens(), openRouterTokens(), claudeCodeTokens()],
+      }),
+    );
+    const { page } = host;
+    const tokens = page.getByRole("region", { name: "Tokens used" });
+    await expect(tokens.getByRole("article")).toHaveCount(3);
+    await tokens.scrollIntoViewIfNeeded();
+    await host.screenshot("popover-tokens");
+    await host.screenshotFull("tokens");
+    await tokens.getByText("3 models in 30 days").click();
+    await expect(tokens.getByText("claude-opus-4-8")).toBeVisible();
+    await host.screenshotFull("tokens-models");
+    await tokens.getByRole("button", { name: "Choose what is counted" }).click();
+    expect((await host.callsTo("open_settings_window")).at(-1)?.args).toEqual({
+      destination: "tokens",
+    });
+  });
+
+  test("Cursor, which gives no counts, is only a link", async ({ open }) => {
+    const host = await open(scenario("overview"));
+    const tokens = host.page.getByRole("region", { name: "Tokens used" });
+    await expect(tokens.getByRole("article")).toHaveCount(0);
+    await tokens.getByRole("button", { name: "See Cursor's tokens" }).click();
+    expect((await host.callsTo("open_provider_usage_page")).at(-1)?.args).toEqual({
+      providerId: "cursor",
+    });
   });
 
   test("refresh asks the host and says so", async ({ open }) => {

@@ -7,6 +7,7 @@ import workerUrl from "./sw?worker&url";
 import "../shared/ui/tokens.css";
 import "../shared/ui/components.css";
 import "../shared/ui/overview.css";
+import "../shared/ui/token-counts.css";
 import "./phone.css";
 
 // The page follows the phone: the computer's own theme is a choice about the

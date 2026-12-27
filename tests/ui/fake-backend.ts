@@ -33,6 +33,10 @@ import type {
   OverviewWindowState,
   Preferences,
   RegisteredProvider,
+  TokenLogChoices,
+  TokenReading,
+  TokenScope,
+  TokenSettings,
   UpdatePrompt,
   VerifiedCandidate,
 } from "../../src/generated/bindings";
@@ -75,6 +79,10 @@ export interface FakeConfig {
   readonly launchAtLogin: boolean;
   /** The phone page's status; never set up unless a test says otherwise. */
   readonly phonePage?: PhonePageStatus;
+  /** Every token count kept; none unless a test says otherwise. */
+  readonly tokenReadings?: readonly TokenReading[];
+  /** The token settings; no log is read unless a test says otherwise. */
+  readonly tokenSettings?: TokenSettings;
   readonly connection: ConnectionScript | null;
   /** The update pop-up's script, or `null` for a window that is not one. */
   readonly update: UpdateScript | null;
@@ -192,6 +200,27 @@ export function installFakeBackend(config: FakeConfig): void {
       phones: [],
     },
   );
+  let tokenSettings: TokenSettings = structuredClone(
+    config.tokenSettings ?? {
+      logs_enabled: false,
+      folders: [],
+      suggestions: [],
+      has_log_counts: false,
+      key_accounts: [],
+    },
+  );
+  // The folders this computer has; the host offers them only while logs are read.
+  const foundFolders = tokenSettings.suggestions;
+  if (!tokenSettings.logs_enabled) tokenSettings.suggestions = [];
+  const keyScope = (id: string, scope: TokenScope | null): TokenSettings => {
+    tokenSettings = {
+      ...tokenSettings,
+      key_accounts: tokenSettings.key_accounts.map((entry) =>
+        entry.account_id === id ? { ...entry, key_scope: scope } : entry,
+      ),
+    };
+    return tokenSettings;
+  };
   let monitoringRevision = 1;
   let attemptCounter = 0;
   let candidate: VerifiedCandidate | null = null;
@@ -525,6 +554,32 @@ export function installFakeBackend(config: FakeConfig): void {
           phones: phonePage.phones.filter((phone) => phone.id !== args?.phoneId),
         };
         return phonePage;
+      case "get_token_usage":
+        return { readings: config.tokenReadings ?? [] };
+      case "get_token_settings":
+        return tokenSettings;
+      case "save_token_logs": {
+        const { enabled, folders } = args?.choices as TokenLogChoices;
+        tokenSettings = {
+          ...tokenSettings,
+          logs_enabled: enabled,
+          folders: folders.map((folder) => ({ folder, state: "read" })),
+          suggestions: enabled
+            ? foundFolders.filter(
+                ({ path }) => !folders.some((folder) => folder.path === path),
+              )
+            : [],
+          has_log_counts: tokenSettings.has_log_counts || folders.length > 0,
+        };
+        return tokenSettings;
+      }
+      case "clear_token_logs":
+        tokenSettings = { ...tokenSettings, has_log_counts: false };
+        return tokenSettings;
+      case "save_token_key":
+        return keyScope(accountId(args), args?.scope as TokenScope);
+      case "remove_token_key":
+        return keyScope(accountId(args), null);
       case "export_sanitized_diagnostics":
         return "/tmp/quota-diagnostics.json";
       case "begin_connection": {

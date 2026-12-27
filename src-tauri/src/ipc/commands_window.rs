@@ -337,6 +337,7 @@ pub async fn open_settings_window(
         SettingsDestination::General => "#/settings".to_owned(),
         SettingsDestination::Accounts => settings_route("accounts", None),
         SettingsDestination::Connect => settings_route("connect", None),
+        SettingsDestination::Tokens => settings_route("tokens", None),
         SettingsDestination::AddKey { group_id } => {
             settings_route("connect", Some(group_id.as_str()))
         }

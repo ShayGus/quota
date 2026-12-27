@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use quota_core::ports::{
     AccountRepository, BackoffRepository, HistoryRepository, MonitoringRepository,
-    OperationalPreferencesRepository, PhonePageRepository, PreferenceRepository,
+    OperationalPreferencesRepository, PhonePageRepository, PreferenceRepository, TokenRepository,
 };
 use quota_domain::ids::AppInstanceId;
 use tauri::Manager;
@@ -102,6 +102,7 @@ struct BackendRepositories {
     operational_preferences: Arc<dyn OperationalPreferencesRepository>,
     preferences: Arc<dyn PreferenceRepository>,
     phone_pages: Arc<dyn PhonePageRepository>,
+    token_counts: Arc<dyn TokenRepository>,
 }
 
 /// Opens the preference store and wraps every durable owner.
@@ -141,6 +142,9 @@ fn backend_repositories(
         operational_preferences: operational_preferences_repository,
         preferences: preference_repository,
         phone_pages: Arc::new(quota_persistence::ports::SqlitePhonePageAdapter::new(
+            sqlite.clone(),
+        )),
+        token_counts: Arc::new(quota_persistence::ports::SqliteTokenAdapter::new(
             sqlite.clone(),
         )),
     })
@@ -326,6 +330,7 @@ async fn install_managed_state(
         policies,
         providers: providers.clone(),
         phone_pages: repositories.phone_pages.clone(),
+        token_counts: repositories.token_counts.clone(),
     });
     app.manage(state);
     let state = app.state::<AppState>();

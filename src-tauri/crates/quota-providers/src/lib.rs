@@ -46,6 +46,7 @@ pub(crate) mod keyed;
 pub mod offline;
 pub mod registry;
 pub mod secrets;
+pub mod token_logs;
 
 pub(crate) mod antigravity;
 pub(crate) mod claude;

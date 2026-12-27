@@ -295,6 +295,7 @@ pub async fn disconnect_account(
             .map_err(map_core_error)?;
     }
     if let Some((connection, provider)) = owned_credential {
+        state.tokens.forget_key(&connection, provider).await;
         crate::monitoring::credentials::forget(state.monitor.secrets(), connection).await;
         // A website sign-in's browser profile goes with its account.
         state.monitor.forget_website_sign_in(provider);

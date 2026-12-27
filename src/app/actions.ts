@@ -24,11 +24,14 @@ import {
   type RefreshReason,
   type IndicatorStyle,
   type SettingsDestination,
+  type TokenLogChoices,
+  type TokenScope,
+  type TokenSettings,
   type UpdateResponse,
 } from "../generated/bindings";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-import { reportAsync, reportSettled } from "../shared/ipc/report";
+import { reportAsync, reportSettled, type CommandResult } from "../shared/ipc/report";
 import { respondToUpdate } from "../shared/ipc/update";
 import { reconcileSnapshot } from "../shared/ipc/subscription";
 import {
@@ -48,6 +51,25 @@ function reportLaunchAtLogin(operation: string): null {
     },
   });
   return null;
+}
+
+/** The settings the host saved, or the words to show beside the field. */
+async function settingsOrReason(
+  save: Promise<CommandResult<TokenSettings>>,
+  refused: string,
+): Promise<TokenSettings | string> {
+  try {
+    const result = await save;
+    if (result.status === "ok") {
+      return result.data;
+    }
+    return result.error.kind === "validation_failed" ||
+      result.error.kind === "provider_refused"
+      ? result.error.context.reason
+      : refused;
+  } catch {
+    return refused;
+  }
 }
 
 /** The renderer's command surface. Every function awaits its own failure path. */
@@ -244,6 +266,26 @@ export const actions = {
     startPairing: () => reportAsync(commands.startPhonePairing()),
     cancelPairing: () => reportSettled(commands.cancelPhonePairing()),
     remove: (phoneId: string) => reportAsync(commands.removePhone(phoneId)),
+  },
+  /** Token counts, which logs are counted, and the keys some accounts need. */
+  tokens: {
+    usage: () => reportAsync(commands.getTokenUsage()),
+    settings: () => reportAsync(commands.getTokenSettings()),
+    /** Answers the new settings, or the words for why they were refused. */
+    saveLogs: (choices: TokenLogChoices) =>
+      settingsOrReason(
+        commands.saveTokenLogs(choices),
+        "That couldn't be saved. Try again.",
+      ),
+    clearLogs: () => reportAsync(commands.clearTokenLogs()),
+    /** Answers the new settings, or the words for why the key was refused. */
+    saveKey: (accountId: AccountId, key: string, scope: TokenScope) =>
+      settingsOrReason(
+        commands.saveTokenKey({ id: accountId }, key, scope),
+        "The key couldn't be saved. Try again.",
+      ),
+    removeKey: (accountId: AccountId) =>
+      reportAsync(commands.removeTokenKey({ id: accountId })),
   },
   /**
    * Asks the host to fit the popover's height to its content. The host decides

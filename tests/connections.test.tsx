@@ -39,6 +39,13 @@ function settingsActions(): SettingsActions {
     confirmConnection: vi.fn(() => Promise.resolve(true)),
     reconnectAccount: vi.fn(() => Promise.resolve()),
     clearHistory: vi.fn(),
+    tokens: {
+      settings: vi.fn(() => Promise.resolve(null)),
+      saveLogs: vi.fn(() => Promise.resolve("unused")),
+      clearLogs: vi.fn(() => Promise.resolve(null)),
+      saveKey: vi.fn(() => Promise.resolve("unused")),
+      removeKey: vi.fn(() => Promise.resolve(null)),
+    },
     phone: {
       read: vi.fn(() => Promise.resolve(null)),
       save: vi.fn(() => Promise.resolve("unused")),
@@ -267,6 +274,9 @@ describe("refresh timing", () => {
         onReconnect={() => undefined}
         onEnable={() => undefined}
         onAddKey={() => undefined}
+        tokenReadings={[]}
+        onTokenSettings={() => undefined}
+        onUsagePage={() => undefined}
       />,
     );
     expect(screen.queryByText(/Manual refreshes.*are deferred/)).toBeNull();

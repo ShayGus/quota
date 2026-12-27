@@ -43,7 +43,9 @@ pub async fn confirm_connection(
     state
         .monitor
         .confirm_connection(attempt_ref.id(), nickname, group)
-        .await
+        .await?;
+    state.tokens.account_added();
+    Ok(())
 }
 
 /// Cancels one running attempt, or discards one verified candidate.

@@ -32,6 +32,8 @@ one small window, with when each resets and how recently it was checked.
   when a window is available again.
 - **Prepaid balances, too**: an OpenRouter balance is measured from your last top-up, with
   how long it lasts at your recent pace.
+- **Tokens used, kept apart**: what Codex and OpenRouter report for your account, and, if
+  you turn it on, what the logs of your AI tools show for this computer.
 - **A mini widget** that stays on top with every account at a glance.
 - **On your phone, if you want it**: a read-only page over your own private network, off
   until you turn it on and locked to the phones you pair.

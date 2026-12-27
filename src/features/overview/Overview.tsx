@@ -14,6 +14,7 @@ import type {
   AccountSnapshot,
   IndicatorStyle,
   QuotaWindowId,
+  TokenReading,
 } from "../../generated/bindings";
 import { applyOrder, placeAccounts, type PlacedAccount } from "../../shared/state/order";
 import { applyPendingOrder } from "../../shared/state/store";
@@ -23,6 +24,7 @@ import { useNow } from "../../shared/ui/useNow";
 import { OverviewToolbar, type OverviewFilter } from "./OverviewToolbar";
 import { displayName } from "../../shared/format/alias";
 import { groupLabel } from "../../shared/format/group";
+import { TokensUsed } from "../tokens/TokensUsed";
 import { GroupCard } from "./GroupCard";
 import { overviewItems } from "./items";
 import { ProviderCard } from "./ProviderCard";
@@ -124,6 +126,9 @@ export function Overview({
   onEnable,
   onResume,
   onAddKey,
+  tokenReadings,
+  onTokenSettings,
+  onUsagePage,
 }: {
   readonly state: RendererState;
   readonly filter: OverviewFilter;
@@ -138,6 +143,11 @@ export function Overview({
   readonly onEnable: (accountId: AccountId) => void;
   /** Opens the add-account wizard, adding a key to one group. */
   readonly onAddKey: (groupId: AccountGroupId) => void;
+  /** Every token count kept, apart from the limits. */
+  readonly tokenReadings: readonly TokenReading[];
+  readonly onTokenSettings: () => void;
+  /** Opens a provider's own usage page in the browser. */
+  readonly onUsagePage: (accountId: AccountId) => void;
 }): JSX.Element {
   // The indicator style is a confirmed preference, so the overview reads it
   // rather than keeping an unsaved local copy that never reaches the host.
@@ -186,10 +196,43 @@ export function Overview({
     />
   );
 
+  const cursor = accounts.find((account) => account.provider_id === "cursor");
+  const tokens = (
+    <TokensUsed
+      sources={tokenReadings.map((reading) => {
+        const account = accounts.find(({ account_id }) => account_id === reading.id);
+        return {
+          reading,
+          label:
+            account === undefined
+              ? null
+              : displayName(state.preferences, accounts, account),
+        };
+      })}
+      computer="This computer"
+      now={now}
+      onSettings={onTokenSettings}
+      cursorPage={
+        cursor === undefined ? null : (
+          <button
+            type="button"
+            onClick={() => {
+              onUsagePage(cursor.account_id);
+            }}
+          >
+            See Cursor&apos;s tokens on its usage page
+            <Icon name="external" />
+          </button>
+        )
+      }
+    />
+  );
+
   if (placements.length === 0) {
     return (
       <div className="overview" ref={listRef}>
         <FirstLaunch onAddAccount={onAddAccount} />
+        {tokenReadings.length === 0 ? null : tokens}
       </div>
     );
   }
@@ -267,6 +310,7 @@ export function Overview({
           )}
         </div>
       )}
+      {filter === "all" ? tokens : null}
     </div>
   );
 }

@@ -9,7 +9,7 @@ use quota_core::accounts::AccountRegistry;
 use quota_core::clock::SystemClock;
 use quota_core::ports::{
     AccountRepository, BackoffRepository, HistoryRepository, MonitoringRepository,
-    OperationalPreferencesRepository, PhonePageRepository, PreferenceRepository,
+    OperationalPreferencesRepository, PhonePageRepository, PreferenceRepository, TokenRepository,
 };
 use quota_core::snapshots::SnapshotBuilder;
 use quota_domain::polling::ProviderPollingPolicy;
@@ -18,6 +18,7 @@ use quota_domain::snapshot::MonitoringState;
 use crate::monitoring::MonitoringRuntime;
 use crate::phone::{HostSource, PhonePageService};
 use crate::platform::window::OverviewWindowController;
+use crate::tokens::{TokenParts, TokenService};
 
 /// The durable owners and native handles the commands reach.
 #[derive(Clone)]
@@ -58,6 +59,8 @@ pub struct AppState {
     pub monitor: MonitoringRuntime,
     /// The optional phone page's settings, server, and paired phones.
     pub phone_page: Arc<PhonePageService>,
+    /// Token counts, apart from every allowance.
+    pub tokens: Arc<TokenService>,
 }
 
 impl std::fmt::Debug for AppState {
@@ -86,6 +89,7 @@ impl AppState {
             policies,
             providers,
             phone_pages,
+            token_counts,
         } = parts;
         let registry = Arc::new(tokio::sync::RwLock::new(registry));
         let snapshots = Arc::new(tokio::sync::Mutex::new(builder));
@@ -93,6 +97,14 @@ impl AppState {
         let preferences_state = Arc::new(tokio::sync::RwLock::new(initial_preferences));
         let preferences_write = Arc::new(tokio::sync::Mutex::new(()));
         let policies = Arc::new(tokio::sync::RwLock::new(policies));
+        let tokens = Arc::new(TokenService::new(TokenParts {
+            repository: token_counts,
+            registry: registry.clone(),
+            providers: providers.clone(),
+            monitoring: monitoring_state.clone(),
+            clock: Arc::new(SystemClock),
+        }));
+        tokens.start();
         let monitor = MonitoringRuntime::start(crate::monitoring::MonitoringStartup {
             app: app.clone(),
             registry: registry.clone(),
@@ -112,6 +124,7 @@ impl AppState {
                 snapshots: snapshots.clone(),
                 monitoring: monitoring_state.clone(),
                 preferences: preferences_state.clone(),
+                tokens: tokens.clone(),
                 clock: Arc::new(SystemClock),
             }),
             Arc::new(SystemClock),
@@ -135,6 +148,7 @@ impl AppState {
             policies,
             monitor,
             phone_page,
+            tokens,
         }
     }
 }
@@ -175,4 +189,6 @@ pub struct AppStateParts {
     pub providers: Arc<quota_providers::ProviderRegistry>,
     /// The phone page's settings and paired phones.
     pub phone_pages: Arc<dyn PhonePageRepository>,
+    /// Token counts and the settings behind them.
+    pub token_counts: Arc<dyn TokenRepository>,
 }

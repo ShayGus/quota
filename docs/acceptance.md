@@ -126,6 +126,20 @@ The page is an addition of 27 December 2026 and has no case in the original numb
 | The last page is kept with its age, and deleted once unpaired                                 | ui    | `tests/ui/phone.spec.ts`                                                  | implemented |
 | It fits a phone 360 px wide and offers no change                                              | ui    | `tests/ui/phone.spec.ts`                                                  | implemented |
 
+## Token counts
+
+Also an addition of 27 December 2026, with no case in the original numbering.
+
+| Case                                                                 | Layer       | Evidence                                                                     | Status       |
+| -------------------------------------------------------------------- | ----------- | ---------------------------------------------------------------------------- | ------------ |
+| No log is read until it is turned on                                 | host, ui    | `src-tauri/src/tokens/tests.rs`; `tests/e2e/tokens.e2e.ts`                   | implemented  |
+| A record in two folders, or read twice, counts once                  | persistence | `src-tauri/crates/quota-persistence/tests/token_counts.rs`                   | implemented  |
+| Input, output and cached tokens are read apart from each tool's logs | providers   | `src-tauri/crates/quota-providers/tests/token_logs.rs`, with stand-in logs   | implemented  |
+| A missing count is unknown, never zero                               | domain, ui  | `src-tauri/crates/quota-domain/src/tokens_tests.rs`; `tests/tokens.test.tsx` | implemented  |
+| Every count says its scope, days and source, and none are added up   | ui          | `tests/tokens.test.tsx`                                                      | implemented  |
+| A phone gets the counts without the models                           | host        | `src-tauri/src/phone/payload_tests.rs`                                       | implemented  |
+| Counts read from real accounts and real logs                         | live        | not run                                                                      | not verified |
+
 ## Cases with no line above
 
 The remaining cases (AC-15 to AC-44, AC-72 to AC-74, AC-85 to AC-91, AC-101 to AC-104)

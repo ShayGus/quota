@@ -21,6 +21,7 @@ pub mod phone;
 pub mod platform;
 pub mod provider_catalog;
 pub mod state;
+pub mod tokens;
 pub mod updates;
 
 pub use bootstrap::start;

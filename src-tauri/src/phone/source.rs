@@ -13,6 +13,7 @@ use tokio::sync::{Mutex, RwLock};
 
 use super::PhonePageSource;
 use super::payload::phone_page;
+use crate::tokens::TokenService;
 
 /// Reads the same owners `get_snapshot` reads.
 pub(crate) struct HostSource {
@@ -21,6 +22,7 @@ pub(crate) struct HostSource {
     pub(crate) snapshots: Arc<Mutex<SnapshotBuilder>>,
     pub(crate) monitoring: Arc<RwLock<MonitoringState>>,
     pub(crate) preferences: Arc<RwLock<Preferences>>,
+    pub(crate) tokens: Arc<TokenService>,
     pub(crate) clock: Arc<dyn Clock>,
 }
 
@@ -37,7 +39,10 @@ impl PhonePageSource for HostSource {
                 self.clock.now(),
             );
             drop(registry);
-            phone_page(&snapshot, &preferences)
+            // A page without counts is better than no page.
+            let tokens = self.tokens.usage().await;
+            let tokens = tokens.map_or_else(|_| Vec::new(), |usage| usage.readings);
+            phone_page(&snapshot, &preferences, &tokens)
         })
     }
 

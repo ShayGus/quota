@@ -17,6 +17,7 @@ export type IconName =
   | "chevron-down"
   | "chevron-right"
   | "chevron-up"
+  | "chart"
   | "clock"
   | "close"
   | "donut"
@@ -54,6 +55,8 @@ const PATHS: Record<IconName, JSX.Element> = {
   bug: (
     <path d="M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0v-5ZM8 10h8M12 10v9M10 6.5 8 4.5M14 6.5l2-2M8 13H4M8 17H5M16 13h4M16 17h3" />
   ),
+  // Not in the wireframe, which has no token counts: drawn in its line style.
+  chart: <path d="M4 20h16M7 16v-5M12 16V5M17 16v-8" />,
   check: <path d="m5 12 4 4L19 6" />,
   "chevron-down": <path d="m6 9 6 6 6-6" />,
   "chevron-right": <path d="m9 5 7 7-7 7" />,

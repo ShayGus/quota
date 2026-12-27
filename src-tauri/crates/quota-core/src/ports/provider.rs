@@ -13,6 +13,7 @@ use quota_domain::ids::{
 use quota_domain::polling::ProviderPollingPolicy;
 use quota_domain::provider::{ProviderCapabilities, ProviderId};
 use quota_domain::quota::window::QuotaWindow;
+use quota_domain::tokens::{AccountTokens, TokenScope};
 
 /// A boxed, cancellable provider future.
 ///
@@ -289,6 +290,32 @@ pub trait ProviderAdapter: Send + Sync + std::fmt::Debug {
         binding: &ConnectionBinding,
         context: ReadContext,
     ) -> ProviderFuture<'_, Result<FetchOutcome, ProviderError>>;
+
+    /// Reads the tokens the provider itself counted for one account, or `None`
+    /// for an adapter whose provider reports none or that lacks the key for it.
+    ///
+    /// The same rules hold as for [`Self::read_quota`].
+    fn read_tokens(
+        &self,
+        binding: &ConnectionBinding,
+        context: ReadContext,
+    ) -> ProviderFuture<'_, Result<Option<AccountTokens>, ProviderError>> {
+        let _ = (binding, context);
+        Box::pin(async { Ok(None) })
+    }
+
+    /// Reads the tokens with a separate key the person supplied, before it is
+    /// stored, for an adapter whose ordinary key may not read them. `scope` is
+    /// what the person says the key covers. Any other adapter refuses.
+    fn read_tokens_with<'a>(
+        &'a self,
+        key: &'a super::Secret,
+        scope: TokenScope,
+        context: ReadContext,
+    ) -> ProviderFuture<'a, Result<AccountTokens, ProviderError>> {
+        let _ = (key, scope, context);
+        Box::pin(async { Err(ProviderError::Authorization) })
+    }
 
     /// The account a credential the person supplied signs in, for an adapter
     /// that declares `supports_app_owned_authorization`.

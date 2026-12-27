@@ -53,6 +53,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "start_phone_pairing",
         "cancel_phone_pairing",
         "remove_phone",
+        "get_token_usage",
+        "get_token_settings",
+        "save_token_logs",
+        "clear_token_logs",
+        "save_token_key",
+        "remove_token_key",
     ]);
     // Tauri embeds its Windows application manifest as a resource linked into
     // the application binary only. Test binaries then load the version 5 common

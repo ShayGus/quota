@@ -19,12 +19,17 @@ use quota_domain::quota::scope::ACCOUNT_RESOURCE;
 use quota_domain::quota::window::QuotaWindow;
 use quota_domain::ranking::AccountOrder;
 use quota_domain::snapshot::{AccountSnapshot, AppSnapshot, MonitoringState};
+use quota_domain::tokens::TokenReading;
 
 use crate::bootstrap_helpers::usage_page_of;
 
 /// Builds the copy one phone receives.
 #[must_use]
-pub(super) fn phone_page(snapshot: &AppSnapshot, preferences: &Preferences) -> PhonePage {
+pub(super) fn phone_page(
+    snapshot: &AppSnapshot,
+    preferences: &Preferences,
+    tokens: &[TokenReading],
+) -> PhonePage {
     let names = Names::new(snapshot, preferences);
     PhonePage {
         generated_at: snapshot.generated_at,
@@ -46,6 +51,10 @@ pub(super) fn phone_page(snapshot: &AppSnapshot, preferences: &Preferences) -> P
             .groups
             .iter()
             .filter_map(|group| names.group(group))
+            .collect(),
+        tokens: tokens
+            .iter()
+            .filter_map(|reading| names.tokens(reading))
             .collect(),
     }
 }
@@ -113,6 +122,28 @@ impl<'a> Names<'a> {
                 })
             }),
             usage_page: usage_page_of(account.provider_id).map(str::to_owned),
+        })
+    }
+
+    /// An account's counts under the name and identity its card has here. The
+    /// models stay on the computer.
+    fn tokens(&self, reading: &TokenReading) -> Option<TokenReading> {
+        let (id, name) = match &reading.name {
+            Some(name) => {
+                let (_, position) = self
+                    .accounts
+                    .iter()
+                    .find(|(id, _)| id.as_str() == reading.id)?;
+                let alias = format!("Account {position}");
+                (account_id(*position), Some(self.shown(name, alias)))
+            }
+            None => (reading.id.clone(), None),
+        };
+        Some(TokenReading {
+            id,
+            name,
+            models: Vec::new(),
+            ..reading.clone()
         })
     }
 

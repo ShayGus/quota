@@ -337,6 +337,8 @@ export function scenario(
     readonly launchAtLogin?: boolean;
     readonly refuse?: FakeConfig["refuse"];
     readonly phonePage?: FakeConfig["phonePage"];
+    readonly tokenReadings?: FakeConfig["tokenReadings"];
+    readonly tokenSettings?: FakeConfig["tokenSettings"];
   } = {},
 ): FakeConfig {
   const accounts = options.accounts ?? overviewAccounts();
@@ -351,5 +353,11 @@ export function scenario(
     update: options.update ?? null,
     refuse: options.refuse ?? {},
     ...(options.phonePage === undefined ? {} : { phonePage: options.phonePage }),
+    ...(options.tokenReadings === undefined
+      ? {}
+      : { tokenReadings: options.tokenReadings }),
+    ...(options.tokenSettings === undefined
+      ? {}
+      : { tokenSettings: options.tokenSettings }),
   };
 }

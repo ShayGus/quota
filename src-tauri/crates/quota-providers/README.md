@@ -277,11 +277,11 @@ The shared client supplies a User-Agent on both GET and POST requests;
 
 One pooled `reqwest` client per adapter, so connection pooling works and policy is
 uniform: a 5-second connect deadline, a 10-second request deadline, the scheduler's own
-deadline when it is shorter, a 256 KiB response ceiling, and a redirect rule that follows
-a redirect only while it stays on the origin of the first request. Cookies are never
-stored. Nothing in this crate logs a header, a body, a token, a cookie, an address, a
-profile path, or a full URL; every read span records only the provider, an opaque
-connection identity, and a profile label.
+deadline when it is shorter, a 1 MiB response ceiling, and a redirect rule that follows a
+redirect only while it stays on the origin of the first request. Cookies are never stored.
+Nothing in this crate logs a header, a body, a token, a cookie, an address, a profile
+path, or a full URL; every read span records only the provider, an opaque connection
+identity, and a profile label.
 
 The bundled TLS backend is rustls with the `ring` provider, so the provider transport does
 not require system TLS headers or `cmake`. The desktop host has separate native build
