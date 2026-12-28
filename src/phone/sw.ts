@@ -34,7 +34,16 @@ declare const self: WorkerScope;
 
 const FILES = "quota-files";
 const PAGE = "quota-page";
-const SHELL: readonly string[] = ["/", "/app.js", "/app.css", "/icon.png"];
+const SHELL: readonly string[] = [
+  "/",
+  "/app.js",
+  "/app.css",
+  "/icon.png",
+  "/manifest.webmanifest",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable.png",
+];
 
 /** Not paired, another sign-in, and an address no longer in Settings. */
 const REFUSALS: readonly number[] = [401, 403, 421];

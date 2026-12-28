@@ -206,7 +206,7 @@ pub(super) const MARKER: &str = "X-Quota-Phone";
 
 /// Only this page's own files run, and nothing may frame it or send it on.
 const CONTENT_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self'; \
-     img-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; \
+     img-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; \
      form-action 'none'; frame-ancestors 'none'";
 
 impl Response {

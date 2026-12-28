@@ -12,6 +12,8 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import process from "node:process";
 
+import type { Page } from "@playwright/test";
+
 import type {
   AccountSnapshot,
   PhoneAccount,
@@ -26,9 +28,24 @@ const FILES: Readonly<Record<string, readonly [file: string, type: string]>> = {
   "/app.css": ["app.css", "text/css; charset=utf-8"],
   "/sw.js": ["sw.js", "text/javascript; charset=utf-8"],
   "/icon.png": ["icon.png", "image/png"],
+  "/manifest.webmanifest": ["manifest.webmanifest", "application/manifest+json"],
+  "/icon-192.png": ["icon-192.png", "image/png"],
+  "/icon-512.png": ["icon-512.png", "image/png"],
+  "/icon-maskable.png": ["icon-maskable.png", "image/png"],
 };
 
 export const CODE = "40718256";
+
+/** Android's own font, Roboto, whose letters decide what fits on its phones. */
+const ROBOTO = readFileSync(join(import.meta.dirname, "fonts", "roboto-latin.woff2"));
+
+/** Draws the page in Android's font, under the name the page asks for first. */
+export async function drawInAndroidFont(page: Page): Promise<void> {
+  await page.addInitScript((data) => {
+    const bytes = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+    document.fonts.add(new FontFace("Segoe UI", bytes, { weight: "100 900" }));
+  }, ROBOTO.toString("base64"));
+}
 
 /** How the computer behaves, changed by a test as it goes. */
 export interface PhoneHost {
@@ -81,7 +98,7 @@ export function phonePage(overrides: Partial<PhonePage> = {}): PhonePage {
   };
 }
 
-function phoneAccount(account: AccountSnapshot): PhoneAccount {
+export function phoneAccount(account: AccountSnapshot): PhoneAccount {
   return {
     id: account.account_id,
     provider_id: account.provider_id,

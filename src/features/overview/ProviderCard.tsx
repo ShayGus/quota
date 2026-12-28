@@ -39,11 +39,9 @@ import {
   windowLabel,
   windowView,
 } from "./reading";
-import { Pressable } from "./Pressable";
 import { lowestWindow, statusOf, type StatusStatement } from "./status";
-import { UsageLink } from "./UsageLink";
 
-/** Opens one limit's details. A read-only card has none. */
+/** Opens one limit's details. */
 export type OpenWindow = (accountId: AccountId, windowId: QuotaWindowId) => void;
 
 /** An account's status badge. */
@@ -108,7 +106,7 @@ export function checkedLine(account: AccountSnapshot, now: number): string {
 }
 
 /** The note a card adds under its readings, when its state needs explaining. */
-function cardNote(
+export function cardNote(
   account: AccountSnapshot,
   main: readonly QuotaWindow[],
 ): { readonly tone: "" | "warn" | "danger"; readonly text: string } | null {
@@ -186,7 +184,7 @@ export function QuotaButton({
   readonly accountLabel: string;
   readonly window: QuotaWindow;
   readonly now: number;
-  readonly onOpenWindow?: OpenWindow | undefined;
+  readonly onOpenWindow: OpenWindow;
 }): JSX.Element {
   const view = windowView(account, window, now);
   const label = windowLabel(window);
@@ -196,9 +194,10 @@ export function QuotaButton({
       ? runwayLine(account.balance)
       : null;
   return (
-    <Pressable
+    <button
+      type="button"
       className="quota-button"
-      label={windowControlName(
+      aria-label={windowControlName(
         providerLabel(account.provider_id),
         accountLabel,
         label,
@@ -207,13 +206,9 @@ export function QuotaButton({
         now,
         account.balance,
       )}
-      onPress={
-        onOpenWindow === undefined
-          ? undefined
-          : () => {
-              onOpenWindow(account.account_id, window.id);
-            }
-      }
+      onClick={() => {
+        onOpenWindow(account.account_id, window.id);
+      }}
     >
       <div className="quota-label">{label}</div>
       <Ring
@@ -232,7 +227,7 @@ export function QuotaButton({
         )}
       </div>
       {runway === null ? null : <div className="reset-label runway-label">{runway}</div>}
-    </Pressable>
+    </button>
   );
 }
 
@@ -249,16 +244,17 @@ export function LedgerRow({
   readonly accountLabel: string;
   readonly window: QuotaWindow;
   readonly now: number;
-  readonly onOpenWindow?: OpenWindow | undefined;
+  readonly onOpenWindow: OpenWindow;
 }): JSX.Element {
   const view = windowView(account, window, now);
   const label = windowLabel(window);
   const tone =
     view === "stale" ? "stale" : viewKnown(view) ? viewSeverity(view, window) : "";
   return (
-    <Pressable
+    <button
+      type="button"
       className={`ledger-row${tone === "" ? "" : ` ${tone}`}`}
-      label={windowControlName(
+      aria-label={windowControlName(
         providerLabel(account.provider_id),
         accountLabel,
         label,
@@ -267,13 +263,9 @@ export function LedgerRow({
         now,
         account.balance,
       )}
-      onPress={
-        onOpenWindow === undefined
-          ? undefined
-          : () => {
-              onOpenWindow(account.account_id, window.id);
-            }
-      }
+      onClick={() => {
+        onOpenWindow(account.account_id, window.id);
+      }}
     >
       <span className="bar-label">{label}</span>
       <Bar fraction={viewFraction(view, window)} />
@@ -284,17 +276,11 @@ export function LedgerRow({
       >
         {ledgerTime(view, window, now, account.balance)}
       </span>
-    </Pressable>
+    </button>
   );
 }
 
-/**
- * One account's card.
- *
- * Without the handlers the card is read-only, as the phone page draws it: it
- * says what to do on the computer instead of offering a button, and links to
- * the provider's usage page instead of opening details.
- */
+/** One account's card. */
 export function ProviderCard({
   account,
   label,
@@ -306,7 +292,6 @@ export function ProviderCard({
   onOpenWindow,
   onReconnect,
   onEnable,
-  usagePage = null,
 }: {
   readonly account: AccountSnapshot;
   /** The name to show: the account's own, or its alias under the privacy setting. */
@@ -316,12 +301,10 @@ export function ProviderCard({
   /** Whether the account's other independent limits are listed. */
   readonly expanded: boolean;
   readonly onExpand: (accountId: AccountId) => void;
-  readonly onOpen?: (accountId: AccountId) => void;
-  readonly onOpenWindow?: OpenWindow | undefined;
-  readonly onReconnect?: (accountId: AccountId) => void;
-  readonly onEnable?: (accountId: AccountId) => void;
-  /** The provider's usage page, which a read-only card links to. */
-  readonly usagePage?: string | null;
+  readonly onOpen: (accountId: AccountId) => void;
+  readonly onOpenWindow: OpenWindow;
+  readonly onReconnect: (accountId: AccountId) => void;
+  readonly onEnable: (accountId: AccountId) => void;
 }): JSX.Element {
   const { main, extra } = cardWindows(account);
   const status = statusOf(account, now);
@@ -334,39 +317,31 @@ export function ProviderCard({
     body = (
       <div className="connection-message">
         <p>This account is still saved. Its quota monitoring is turned off.</p>
-        {onEnable === undefined ? null : (
-          <button
-            type="button"
-            className="button"
-            onClick={() => {
-              onEnable(account.account_id);
-            }}
-          >
-            Enable
-          </button>
-        )}
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            onEnable(account.account_id);
+          }}
+        >
+          Enable
+        </button>
       </div>
     );
   } else if (reconnect) {
     body = (
       <div className="connection-message">
-        <p>
-          {onReconnect === undefined
-            ? "No current reading is available. Reconnect in Quota on your computer to resume checks."
-            : "No current reading is available. Reconnect to resume checks."}
-        </p>
-        {onReconnect === undefined ? null : (
-          <button
-            type="button"
-            className="button"
-            aria-label={`Reconnect ${label}`}
-            onClick={() => {
-              onReconnect(account.account_id);
-            }}
-          >
-            Reconnect
-          </button>
-        )}
+        <p>No current reading is available. Reconnect to resume checks.</p>
+        <button
+          type="button"
+          className="button"
+          aria-label={`Reconnect ${label}`}
+          onClick={() => {
+            onReconnect(account.account_id);
+          }}
+        >
+          Reconnect
+        </button>
       </div>
     );
   } else if (main.length === 0) {
@@ -415,22 +390,16 @@ export function ProviderCard({
       aria-label={`${providerLabel(account.provider_id)} ${label} allowance`}
     >
       <div className="provider-head">
-        {onOpen === undefined ? (
-          <div className="identity">
-            <Identity account={account} label={label} />
-          </div>
-        ) : (
-          <button
-            type="button"
-            className="identity identity-button"
-            aria-label={`Details for ${providerLabel(account.provider_id)} ${label}`}
-            onClick={() => {
-              onOpen(account.account_id);
-            }}
-          >
-            <Identity account={account} label={label} />
-          </button>
-        )}
+        <button
+          type="button"
+          className="identity identity-button"
+          aria-label={`Details for ${providerLabel(account.provider_id)} ${label}`}
+          onClick={() => {
+            onOpen(account.account_id);
+          }}
+        >
+          <Identity account={account} label={label} />
+        </button>
         <StatusBadge status={status} />
       </div>
       {body}
@@ -453,7 +422,7 @@ export function ProviderCard({
               {extraSummary(extra)}
               <Icon name={expanded ? "chevron-up" : "chevron-down"} />
             </button>
-          ) : onOpen === undefined ? null : (
+          ) : (
             <button
               type="button"
               onClick={() => {
@@ -464,12 +433,6 @@ export function ProviderCard({
               <Icon name="chevron-right" />
             </button>
           )}
-          {usagePage === null ? null : (
-            <UsageLink
-              href={usagePage}
-              subject={`${providerLabel(account.provider_id)} ${label}`}
-            />
-          )}
         </span>
       </div>
       {expanded
@@ -477,16 +440,13 @@ export function ProviderCard({
             const view = windowView(account, window, now);
             const reset = resetLine(view, window, now);
             return (
-              <Pressable
+              <button
+                type="button"
                 key={window.id}
                 className="extra-limit"
-                onPress={
-                  onOpenWindow === undefined
-                    ? undefined
-                    : () => {
-                        onOpenWindow(account.account_id, window.id);
-                      }
-                }
+                onClick={() => {
+                  onOpenWindow(account.account_id, window.id);
+                }}
               >
                 <span>{extraLabel(window)}</span>
                 <strong>{readingText(view, window)}</strong>
@@ -497,7 +457,7 @@ export function ProviderCard({
                       : `${reset.lead} ${reset.time}`
                     : "Not a current reading"}
                 </span>
-              </Pressable>
+              </button>
             );
           })
         : null}

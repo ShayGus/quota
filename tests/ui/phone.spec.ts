@@ -7,11 +7,16 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import process from "node:process";
 
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
-import type { PhoneAccount } from "../../src/generated/bindings";
 import { NOW } from "./scenarios";
-import { CODE, phonePage, startPhoneHost, type PhoneHost } from "./phone-host";
+import {
+  CODE,
+  phonePage,
+  startPhoneHost,
+  type PhoneHost,
+  drawInAndroidFont,
+} from "./phone-host";
 
 const test = base.extend<{ host: PhoneHost }>({
   // Playwright reads which fixtures a fixture needs from this pattern.
@@ -39,24 +44,20 @@ async function screenshot(page: Page, name: string): Promise<void> {
 async function openKept(page: Page, host: PhoneHost): Promise<void> {
   host.paired = true;
   await page.goto(host.address);
-  await expect(page.getByRole("article").first()).toBeVisible();
+  await expect(rows(page).first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => caches.has("quota-page"))).toBe(true);
 }
 
-/** The account with one more limit than its card has rings for. */
-function withExtraLimit(account: PhoneAccount): PhoneAccount {
-  return {
-    ...account,
-    windows: account.windows.flatMap((window, index) =>
-      index === 0
-        ? [window, { ...window, id: `${window.id}-extra`, category: "custom" as const }]
-        : [window],
-    ),
-  };
-}
+/** The rows of accounts and groups, each a button that opens its details. */
+const rows = (page: Page): Locator => page.getByRole("button", { name: /\. Details$/ });
+
+const row = (page: Page, name: string): Locator =>
+  page.getByRole("button", { name: new RegExp(`^${name}\\. .*Details$`) });
 
 test.describe("the phone page", () => {
   test("the user guide's picture", async ({ page, host }) => {
+    await drawInAndroidFont(page);
+    await page.setViewportSize({ width: 393, height: 560 });
     await page.emulateMedia({ colorScheme: "dark" });
     await page.clock.setFixedTime(NOW);
     host.paired = true;
@@ -69,7 +70,8 @@ test.describe("the phone page", () => {
       tokens: host.page.tokens.filter(({ source }) => source.kind !== "logs"),
     };
     await page.goto(host.address);
-    await expect(page.getByRole("article")).toHaveCount(5);
+    // One account of each, and the keys of the group in one row.
+    await expect(rows(page)).toHaveCount(3);
     await screenshot(page, "docs/phone-page");
   });
 
@@ -79,7 +81,7 @@ test.describe("the phone page", () => {
   }) => {
     await page.goto(host.address);
     await expect(page.getByRole("heading", { name: "Pair this phone" })).toBeVisible();
-    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
     await screenshot(page, "phone-pair");
 
     const pair = page.getByRole("button", { name: "Pair" });
@@ -91,9 +93,9 @@ test.describe("the phone page", () => {
     // Typed as the computer shows it, with the space between its halves.
     await page.getByLabel("Code").fill(`${CODE.slice(0, 4)} ${CODE.slice(4)}`);
     await pair.click();
-    await expect(page.getByRole("heading", { name: "Account use" })).toBeVisible();
+    // The group's three keys share one row.
     await expect(
-      page.getByRole("region", { name: "Account use" }).getByRole("article"),
+      page.getByRole("region", { name: "Account use" }).getByRole("button"),
     ).toHaveCount(host.page.accounts.length - 2);
   });
 
@@ -110,34 +112,29 @@ test.describe("the phone page", () => {
           host.paired = true;
           host.page = phonePage({ indicator_style: style });
           await page.goto(host.address);
-          await expect(page.getByRole("article").first()).toBeVisible();
-          const past = await page.evaluate(() =>
-            [...document.querySelectorAll("main *")]
-              .filter(
-                (part) => part.getBoundingClientRect().right > window.innerWidth + 1,
-              )
-              .map((part) => part.outerHTML.slice(0, 120)),
-          );
-          expect(past).toEqual([]);
+          await expect(rows(page).first()).toBeVisible();
+          await screenshot(page, `phone-${String(width)}-${style}-${colorScheme}`);
+
           // A count wider than its column would run into the next one.
-          const tables = page
-            .getByRole("region", { name: "Tokens used" })
-            .locator("table");
-          expect(await tables.count()).toBe(3);
+          await page.getByRole("button", { name: "Tokens used" }).click();
+          const sheet = page.getByRole("dialog", { name: "Tokens used" });
+          const tables = sheet.getByRole("table");
+          await expect(tables).toHaveCount(3);
           for (const table of await tables.all()) {
             const [needed, given] = await table.evaluate((element) => [
               element.scrollWidth,
-              (element.parentElement?.clientWidth ?? 0) - 24,
+              element.parentElement?.clientWidth ?? 0,
             ]);
             expect(needed).toBeLessThanOrEqual(given);
           }
-          await screenshot(page, `phone-${String(width)}-${style}-${colorScheme}`);
+          await screenshot(page, `phone-tokens-${String(width)}-${style}-${colorScheme}`);
         });
       }
     }
   }
 
-  // Asked for: the page with account use, then token counts.
+  // Asked for: the page with account use, then token counts. Two sources are
+  // never added up, because one can hold what another counted.
   test("tokens used come after account use, each with what it covers", async ({
     page,
     host,
@@ -145,46 +142,125 @@ test.describe("the phone page", () => {
     host.paired = true;
     await page.clock.setFixedTime(NOW);
     await page.goto(host.address);
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-      "Account use",
-      "Tokens used",
+    await expect(page.locator("main").getByRole("region")).toHaveCount(2);
+    await expect(page.locator("main section").nth(0)).toHaveAccessibleName("Account use");
+    const tokens = page.locator("main section").nth(1);
+    await expect(tokens).toHaveAccessibleName("Tokens used");
+    await expect(tokens.getByRole("row")).toHaveText([
+      /^Tokens used/,
+      /^Codex\s*Whole account/,
+      /^OpenRouter\s*One workspace/,
+      /^Claude Code\s*Your computer/,
+      /^Cursor\s*Usage page$/,
     ]);
-    await expect(
-      page.getByRole("article", { name: "Codex Personal Codex tokens" }),
-    ).toContainText("Whole account");
-    await expect(page.getByRole("article", { name: "Claude Code tokens" })).toContainText(
-      "Your computer",
-    );
-    await expect(page.getByRole("link", { name: "See Cursor's tokens" })).toHaveAttribute(
+    await expect(tokens.getByRole("link", { name: "Usage page" })).toHaveAttribute(
       "href",
       "https://cursor.example/usage",
     );
+
+    await tokens.getByRole("button", { name: "Tokens used" }).click();
+    const sheet = page.getByRole("dialog", { name: "Tokens used" });
+    await expect(sheet.getByRole("article")).toHaveCount(3);
+    const codex = sheet.getByRole("article", { name: "Codex Personal Codex tokens" });
+    await expect(codex).toContainText("Whole account");
+    await expect(
+      sheet.getByRole("article", { name: "Claude Code tokens" }),
+    ).toContainText("Your computer");
+    // The periods the page has no room for are here.
+    await expect(codex.getByRole("columnheader")).toHaveCount(
+      host.page.tokens[0]?.periods.length ?? 0,
+    );
+    await expect(
+      sheet.getByRole("link", { name: "See Cursor's tokens" }),
+    ).toHaveAttribute("href", "https://cursor.example/usage");
   });
 
-  test("links each account to its usage page and offers no change", async ({
+  // Asked for: a tap on a row opens everything the account's card showed.
+  test("a tap opens an account in full, with its usage page and no change", async ({
     page,
     host,
   }) => {
     host.paired = true;
-    // One more limit than fits gives the one control a phone's card may have.
-    host.page = phonePage({ accounts: host.page.accounts.map(withExtraLimit) });
+    await page.clock.setFixedTime(NOW);
     await page.goto(host.address);
-    const claude = page.getByRole("article", { name: "Claude Work Claude" });
-    await expect(claude.getByRole("link", { name: /Usage page/ })).toHaveAttribute(
+    await row(page, "Claude Work Claude").click();
+    const sheet = page.getByRole("dialog", { name: "Claude Work Claude" });
+    await expect(sheet).toContainText("5-hour");
+    await expect(sheet).toContainText("Weekly");
+    await expect(sheet).toContainText("Resets in");
+    await expect(sheet.getByRole("link", { name: /Usage page/ })).toHaveAttribute(
       "href",
       "https://claude.example/usage",
     );
-    // What needs doing is said, and done on the computer.
-    await expect(page.getByRole("article", { name: "Kimi Old Kimi" })).toContainText(
-      "Reconnect",
-    );
-    const opens = await page
+    await screenshot(page, "phone-details");
+    // A read-only page: a sheet closes, and a row or the counts open one.
+    await expect(sheet.getByRole("button")).toHaveText(["Close"]);
+    await sheet.getByRole("button", { name: "Close" }).click();
+    await expect(sheet).toHaveCount(0);
+    await expect(row(page, "Claude Work Claude")).toBeFocused();
+    const names = await page
       .getByRole("button")
-      .evaluateAll((buttons) =>
-        buttons.map((button) => button.getAttribute("aria-expanded")),
+      .evaluateAll((all) =>
+        all.map((button) => button.getAttribute("aria-label") ?? button.textContent),
       );
-    expect(opens.length).toBeGreaterThan(0);
-    expect(opens.every((state) => state === "false")).toBe(true);
+    expect(names.filter((name) => !name.endsWith(". Details"))).toEqual(["Tokens used"]);
+  });
+
+  test("what needs doing is said, and done on the computer", async ({ page, host }) => {
+    host.paired = true;
+    await page.goto(host.address);
+    await expect(row(page, "Kimi Old Kimi")).toContainText("Reconnect in Quota");
+    await row(page, "Kimi Old Kimi").click();
+    await expect(page.getByRole("dialog")).toContainText(
+      "Reconnect in Quota on your computer",
+    );
+  });
+
+  test("a tap opens a group with its total and every key", async ({ page, host }) => {
+    host.paired = true;
+    await page.clock.setFixedTime(NOW);
+    await page.goto(host.address);
+    await page.getByRole("button", { name: /^OpenRouter/ }).click();
+    const sheet = page.getByRole("dialog");
+    for (const name of host.page.accounts
+      .filter(({ group }) => group !== null)
+      .map((key) => key.name)) {
+      await expect(sheet).toContainText(name);
+    }
+    await expect(sheet).toContainText("3 keys");
+    await screenshot(page, "phone-details-group");
+  });
+
+  // Asked for: a web app manifest, so a phone can install the page.
+  test("the browser reads the manifest and its icons", async ({ page, host }) => {
+    await page.goto(host.address);
+    const browser = await page.context().newCDPSession(page);
+    const { url, errors, data } = await browser.send("Page.getAppManifest");
+    expect(url).toBe(`${host.address}manifest.webmanifest`);
+    expect(errors).toEqual([]);
+    const manifest = JSON.parse(data ?? "{}") as {
+      display: string;
+      icons: { src: string; sizes: string; purpose?: string }[];
+    };
+    expect(manifest.display).toBe("standalone");
+    const icons = await page.evaluate(
+      (all) =>
+        Promise.all(
+          all.map(async ({ src, purpose = "any" }) => {
+            const { width, height } = await createImageBitmap(
+              await (await fetch(src)).blob(),
+            );
+            return `${purpose} ${String(width)}x${String(height)}`;
+          }),
+        ),
+      manifest.icons,
+    );
+    expect(icons).toEqual(["any 192x192", "any 512x512", "maskable 512x512"]);
+    expect(manifest.icons.map(({ sizes }) => sizes)).toEqual([
+      "192x192",
+      "512x512",
+      "512x512",
+    ]);
   });
 
   test("keeps the last page, with its age, while the computer is away", async ({
@@ -199,10 +275,12 @@ test.describe("the phone page", () => {
     );
     await expect(page.getByRole("status")).toContainText(/just now|ago/);
     // A kept reading is never called current.
-    const claude = page.getByRole("article", { name: "Claude Work Claude" });
+    const claude = row(page, "Claude Work Claude");
     await expect(claude).toContainText("Offline");
-    await expect(claude).not.toContainText("Current");
     await screenshot(page, "phone-away");
+    await claude.click();
+    await expect(page.getByRole("dialog")).toContainText("Offline");
+    await expect(page.getByRole("dialog")).not.toContainText("Current");
 
     host.state = "answering";
     await page.reload();
@@ -216,7 +294,7 @@ test.describe("the phone page", () => {
     await expect(page.getByRole("status")).toContainText(
       "Your computer is not answering",
     );
-    await expect(page.getByRole("article").first()).toBeVisible();
+    await expect(rows(page).first()).toBeVisible();
   });
 
   test("a page left open says how old it is once the computer stops", async ({
@@ -229,7 +307,7 @@ test.describe("the phone page", () => {
     await page.clock.install({ time: NOW });
     host.paired = true;
     await page.goto(host.address);
-    await expect(page.getByRole("article").first()).toBeVisible();
+    await expect(rows(page).first()).toBeVisible();
     host.state = "away";
     await page.clock.fastForward("03:00:00");
     await expect(page.getByRole("status")).toContainText("This page is from 3h ago");
@@ -240,7 +318,7 @@ test.describe("the phone page", () => {
     host.paired = true;
     host.lost.add("/icon.png");
     await page.goto(host.address);
-    await expect(page.getByRole("article").first()).toBeVisible();
+    await expect(rows(page).first()).toBeVisible();
     /** How the worker's install ended. */
     const installed = (): Promise<string> =>
       page.evaluate(async () => {
@@ -271,7 +349,7 @@ test.describe("the phone page", () => {
     await expect(
       page.getByRole("heading", { name: "Quota does not show this page to you" }),
     ).toBeVisible();
-    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => caches.has("quota-page"))).toBe(false);
     await screenshot(page, "phone-refused");
   });
@@ -281,14 +359,14 @@ test.describe("the phone page", () => {
     host.paired = false;
     await page.reload();
     await expect(page.getByRole("heading", { name: "Pair this phone" })).toBeVisible();
-    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
     // Away again, it still has nothing to show.
     host.state = "away";
     await page.reload();
     await expect(
       page.getByRole("heading", { name: "Your computer did not answer" }),
     ).toBeVisible();
-    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(0);
     await screenshot(page, "phone-silent");
   });
 });

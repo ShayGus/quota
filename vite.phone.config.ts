@@ -12,13 +12,28 @@ import type { Plugin } from "vite";
 
 const root = resolve(import.meta.dirname, "src/phone");
 
+/** What a phone needs to install the page as an app. */
+const INSTALL_FILES = [
+  "manifest.webmanifest",
+  "icon-192.png",
+  "icon-512.png",
+  "icon-maskable.png",
+] as const;
+
 /**
- * Emits the app's own icon and refuses a bundle the host could not serve or
+ * Emits the app's own icon and the files an install needs, and refuses a bundle the host could not serve or
  * the page could not run: a file outside the fixed list, or the desktop's IPC,
  * which throws at startup in a browser.
  */
 function phoneBundle(): Plugin {
-  const served = new Set(["index.html", "app.js", "app.css", "sw.js", "icon.png"]);
+  const served = new Set<string>([
+    "index.html",
+    "app.js",
+    "app.css",
+    "sw.js",
+    "icon.png",
+    ...INSTALL_FILES,
+  ]);
   return {
     name: "quota-phone-bundle",
     generateBundle: {
@@ -31,6 +46,13 @@ function phoneBundle(): Plugin {
             resolve(import.meta.dirname, "src-tauri/icons/128x128@2x.png"),
           ),
         });
+        for (const fileName of INSTALL_FILES) {
+          this.emitFile({
+            type: "asset",
+            fileName,
+            source: readFileSync(resolve(root, "install", fileName)),
+          });
+        }
         for (const [name, output] of Object.entries(bundle)) {
           if (!served.has(name)) {
             this.error(`the host does not serve ${name}`);

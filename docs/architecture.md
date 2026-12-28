@@ -166,17 +166,32 @@ what it carries.
   per connection, with limits on its size and time. `source` reads the page's files from
   the bundle.
 
-There are two API paths, `GET /api/snapshot` and `POST /api/pair`, and five files. No path
+There are two API paths, `GET /api/snapshot` and `POST /api/pair`, and nine files. No path
 runs a command or changes anything but the list of paired phones.
 
 [`src/phone/`](../src/phone/) is a second renderer, built by
 [`vite.phone.config.ts`](../vite.phone.config.ts) into `dist/phone`. The desktop's entry
-binds Tauri at startup, so the phone has its own entry and an HTTP transport, and draws
-the overview's own cards without their handlers. The build fails if Tauri's IPC reaches
-it. Its service worker asks the computer first and keeps the last page, which is then
-shown with its age. Browsers run one only at an `https://` address, so at the others no
-page is kept. It deletes that page once Quota says the phone is not paired; an error that
-is not Quota's own, such as a proxy's, deletes nothing.
+binds Tauri at startup, so the phone has its own entry and an HTTP transport. It draws a
+row for each account or group of keys, in the overview's order and from the overview's own
+readings and wording, so the two never read one account differently. A tap opens the
+details. The build fails if Tauri's IPC reaches it.
+
+The page fits one screen, and `fit` decides how. It measures the rows in each look,
+roomiest first, and keeps the first that holds everything whole. When none does, the
+tokens used fold into one row, and then accounts move to further pages behind a row that
+counts them. It measures what the browser laid out, so any font or text size gets the same
+treatment. Every size is in `em` or `rem`, and the page asks the browser to apply the
+phone's text size to it. Only an account taller than a screen of its own makes the page
+scroll.
+
+`src/phone/install/` holds the web app manifest and its icons. The page's content policy
+names the manifest. Chrome installs the page as an app only at an `https://` address;
+elsewhere it adds a shortcut to a browser tab.
+
+Its service worker asks the computer first and keeps the last page, which is then shown
+with its age. Browsers run one only at an `https://` address, so at the others no page is
+kept. It deletes that page once Quota says the phone is not paired; an error that is not
+Quota's own, such as a proxy's, deletes nothing.
 
 ## Token counts
 
@@ -257,7 +272,7 @@ Small records, kept here rather than in separate files:
 - **Persistence ownership.** The table above owns the durable-state boundaries.
 - **IPC trust model.** Rust-owned DTOs, generated bindings, no generic
   `set_state(key, value)` command, no raw URL, path, or SQL argument.
-- **The phone page's HTTP is written here.** It answers seven fixed paths to a few phones
+- **The phone page's HTTP is written here.** It answers eleven fixed paths to a few phones
   behind a proxy on the same computer. A web framework would add a dependency tree, and
   settings that widen what it listens to, for less than the few hundred lines it saves.
 - **Updates are host-side.** The update flow runs in Rust, not in a window, so it keeps
