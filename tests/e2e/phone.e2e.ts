@@ -70,6 +70,7 @@ afterEach(async () => {
 
 interface Reply {
   readonly status: number;
+  readonly type: string | null;
   readonly body: string;
   readonly cookie: string | null;
 }
@@ -113,6 +114,7 @@ function ask(
         reply.on("end", () => {
           resolve({
             status: reply.statusCode ?? 0,
+            type: reply.headers["content-type"] ?? null,
             body: Buffer.concat(chunks).toString("utf8"),
             cookie: reply.headers["set-cookie"]?.[0]?.split(";")[0] ?? null,
           });
@@ -293,6 +295,30 @@ describe.skipIf(!MAY_OPEN)("setting up a phone", () => {
         (error: unknown) => String(error).includes("ECONNREFUSED") || null,
       ),
     );
+    await app.stop();
+  });
+
+  // Source: Chrome on Android could not install 0.1.15, whose release build
+  // answered 404 for the manifest. Only the built app has the lookup that failed.
+  it("sends a browser the manifest and every icon it names, to install the page", async () => {
+    const app = await start();
+    await click(app, TOGGLE);
+    const [first = ""] = privateAddresses();
+    const { address } = await scan(app, first);
+
+    const page = await ask(address, "/");
+    const path = /<link rel="manifest" href="([^"]+)"/.exec(page.body)?.[1];
+    if (path === undefined) throw new Error("the page names no manifest");
+    const manifest = await ask(address, path);
+    expect(manifest).toMatchObject({ status: 200, type: "application/manifest+json" });
+
+    const { icons } = JSON.parse(manifest.body) as {
+      icons: { src: string; type: string }[];
+    };
+    expect(icons).not.toHaveLength(0);
+    for (const { src, type } of icons) {
+      expect(await ask(address, src), src).toMatchObject({ status: 200, type });
+    }
     await app.stop();
   });
 

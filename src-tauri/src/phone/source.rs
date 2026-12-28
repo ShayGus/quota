@@ -62,6 +62,9 @@ type Found = (String, Vec<u8>);
 /// That lookup answers an unknown path with the desktop window's page. A build
 /// without the phone page would send that page to a phone, so HTML is refused
 /// for every other file, and the page itself is sent only beside its script.
+///
+/// The lookup also calls a file HTML when it does not know the name's ending,
+/// so every file needs an ending it knows: `.webmanifest` is not one.
 fn page_file(name: &str, find: impl Fn(String) -> Option<Found>) -> Option<Vec<u8>> {
     let is_html = |found: &Found| found.0.starts_with("text/html");
     let find = |name: &str| find(format!("phone/{name}"));

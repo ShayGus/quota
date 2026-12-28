@@ -420,10 +420,10 @@ test build never checking for updates, using a fake update server that offers a 
 version and asserting it receives no request.
 [`tests/e2e/phone.e2e.ts`](tests/e2e/phone.e2e.ts) turns the phone page on in Settings,
 picks an address, reads the QR code out of a picture of the window, and asks that address
-as a phone would: pairing, hidden names, a restart and a removed phone. It also covers a
-page that version 0.1.13 set up, with and without a sign-in limit, and a typed address.
-Tailscale is always a stand-in there
-([`tailscale_stand_in.rs`](src-tauri/examples/tailscale_stand_in.rs), which
+as a phone would: pairing, hidden names, a restart, a removed phone, and the manifest and
+icons a browser needs to install the page. It also covers a page that version 0.1.13 set
+up, with and without a sign-in limit, and a typed address. Tailscale is always a stand-in
+there ([`tailscale_stand_in.rs`](src-tauri/examples/tailscale_stand_in.rs), which
 `bun run build:e2e` builds too). The page answers on every network, so these journeys
 never run on yours. On Linux, `bun run test:e2e` runs the suite on two made-up networks
 with no way out ([`tools/made-up-networks.sh`](tools/made-up-networks.sh)). Where the

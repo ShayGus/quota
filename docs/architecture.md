@@ -185,8 +185,9 @@ phone's text size to it. Only an account taller than a screen of its own makes t
 scroll.
 
 `src/phone/install/` holds the web app manifest and its icons. The page's content policy
-names the manifest. Chrome installs the page as an app only at an `https://` address;
-elsewhere it adds a shortcut to a browser tab.
+names the manifest. It is packed as `manifest.json` and served as `/manifest.webmanifest`,
+because Tauri takes a file with that ending for HTML. Chrome installs the page as an app
+only at an `https://` address; elsewhere it adds a shortcut to a browser tab.
 
 Its service worker asks the computer first and keeps the last page, which is then shown
 with its age. Browsers run one only at an `https://` address, so at the others no page is

@@ -14,7 +14,9 @@ const root = resolve(import.meta.dirname, "src/phone");
 
 /** What a phone needs to install the page as an app. */
 const INSTALL_FILES = [
-  "manifest.webmanifest",
+  // Served as /manifest.webmanifest. Tauri takes a file with that ending for HTML,
+  // which the host never sends in place of another file.
+  "manifest.json",
   "icon-192.png",
   "icon-512.png",
   "icon-maskable.png",
