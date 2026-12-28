@@ -270,7 +270,7 @@ impl Site {
             "/app.css" => ("app.css", "text/css; charset=utf-8"),
             "/sw.js" => ("sw.js", "text/javascript; charset=utf-8"),
             "/icon.png" => ("icon.png", "image/png"),
-            "/manifest.webmanifest" => ("manifest.webmanifest", "application/manifest+json"),
+            "/manifest.webmanifest" => ("manifest.json", "application/manifest+json"),
             "/icon-192.png" => ("icon-192.png", "image/png"),
             "/icon-512.png" => ("icon-512.png", "image/png"),
             "/icon-maskable.png" => ("icon-maskable.png", "image/png"),

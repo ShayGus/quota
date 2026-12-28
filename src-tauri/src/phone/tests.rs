@@ -295,11 +295,15 @@ async fn the_manifest_and_its_icons_are_served_for_a_browser_to_install() {
     let host = format!("Host: {HOST}");
     let (_, page) = fixture.send("GET /", &[&host], "").await;
     assert!(page.contains("manifest-src 'self'"), "{page}");
-    for (path, kind) in [
-        ("/manifest.webmanifest", "application/manifest+json"),
-        ("/icon-192.png", "image/png"),
-        ("/icon-512.png", "image/png"),
-        ("/icon-maskable.png", "image/png"),
+    for (path, file, kind) in [
+        (
+            "/manifest.webmanifest",
+            "manifest.json",
+            "application/manifest+json",
+        ),
+        ("/icon-192.png", "icon-192.png", "image/png"),
+        ("/icon-512.png", "icon-512.png", "image/png"),
+        ("/icon-maskable.png", "icon-maskable.png", "image/png"),
     ] {
         let (status, answer) = fixture.send(&format!("GET {path}"), &[&host], "").await;
         assert_eq!(status, 200, "{path}");
@@ -308,7 +312,7 @@ async fn the_manifest_and_its_icons_are_served_for_a_browser_to_install() {
             "{answer}"
         );
         // The stand-in for the bundle answers with the name it was asked for.
-        assert!(answer.ends_with(path.trim_start_matches('/')), "{answer}");
+        assert!(answer.ends_with(file), "{answer}");
     }
 }
 

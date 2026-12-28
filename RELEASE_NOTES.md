@@ -7,6 +7,13 @@ runs after an update. The GitHub release uses the same words. Each section is a
 `## version` heading and a list, in plain text. A release can't be built without a section
 for its version.
 
+## 0.1.16
+
+- Chrome on Android can now install the phone page as an app from an HTTPS address. In
+  0.1.15 it said the app cannot be installed.
+- At an HTTPS address, the phone keeps the last page again, so it opens while your
+  computer sleeps.
+
 ## 0.1.15
 
 - The phone page fits on one screen.
