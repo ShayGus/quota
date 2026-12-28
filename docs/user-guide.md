@@ -398,10 +398,10 @@ answer, and a lone dash means the account has no limits to show.
 ## On your phone
 
 Quota can show your account use on a page your phone's browser opens. The page is
-read-only: it shows the cards of the overview, links each account to its provider's usage
-page, and changes nothing. It is off until you turn it on.
+read-only: it shows every account and the tokens used on one screen, links each account to
+its provider's usage page, and changes nothing. It is off until you turn it on.
 
-<img align="right" width="260" src="images/phone-page.png" alt="The phone page: three accounts with their remaining allowance">
+<img align="right" width="260" src="images/phone-page.png" alt="The phone page: a row for each of three accounts with its remaining allowance, then the tokens used">
 
 1. In Quota, open **Settings → Phone** and turn on **Phone page**.
 2. Pick where your phone will open it:
@@ -419,8 +419,18 @@ network the computer is on and on Tailscale. It never answers at a public addres
 that, only the computer itself can open it. To use a second address on the same phone,
 pair it there too.
 
-Add the page to your phone's home screen to open it like an app. Some phones keep that
-copy apart from the browser, so it may ask for a code of its own.
+Each account is one row, with what is left of its limits and when they reset. Tap a row
+for everything Quota knows of the account, and tap the tokens used for every count in
+full. The page picks the largest layout that fits your phone and its text size without
+scrolling. When there are too many accounts, the tokens used fold into one row first, and
+then a row at the end says how many more accounts there are, with the lowest share left
+among them. Tap it for the next page. Only an account that is taller than the screen by
+itself, with very large text, makes the page scroll.
+
+**To open it like an app**, add the page to your phone's home screen. Chrome on Android
+installs it as an app, without the browser around it, only from an `https://` address of
+your own. From the other addresses it adds a shortcut that opens in a browser tab. Some
+phones keep that copy apart from the browser, so it may ask for a code of its own.
 
 <br clear="right">
 

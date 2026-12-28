@@ -334,9 +334,11 @@ so a new command needs an answer in `fake-backend.ts`.
 
 The phone page is a second renderer with its own configuration, `vite.phone.config.ts`;
 `bun run build` builds both. `tests/ui/phone.spec.ts` opens it from
-`tests/ui/phone-host.ts`, a stand-in for the host's server, at 360 and 393 px.
-`bun tauri dev` has no dev server for it: the host serves the last `bun run build`, so run
-that after changing `src/phone/`.
+`tests/ui/phone-host.ts`, a stand-in for the host's server, at 360 and 393 px, and
+`tests/ui/phone-fit.spec.ts` checks that it fits one screen at two phone sizes and three
+text sizes. That one draws the page in Roboto, the font of Android, from
+`tests/ui/fonts/`, because a font decides what fits. `bun tauri dev` has no dev server for
+it: the host serves the last `bun run build`, so run that after changing `src/phone/`.
 
 ### Display modes covered
 
