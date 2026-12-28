@@ -171,12 +171,11 @@ those when the Specta set in the exception register moves to a release that know
 
 ## Open advisories without a fixed version
 
-These informational advisories have no fixed release, and `deny.toml` does not ignore
-them, so the weekly check keeps reporting them.
-
-- RUSTSEC-2026-0370, -0371 and -0372: `zvariant`, `zbus_names` and `zvariant_derive` were
-  merged into `zbus` 6. They come with `zbus` 5, on Linux only. `tauri-plugin-opener` and
-  `tauri-plugin-single-instance` still declare `zbus ^5.9`, so they stay until both move.
+RUSTSEC-2026-0370, -0371 and -0372 report `zvariant`, `zbus_names` and `zvariant_derive`
+as unmaintained, because they were merged into `zbus` 6. They come with `zbus` 5, on Linux
+only. `deny.toml` ignores them until the packages that bring `zbus` 5 can move;
+[the exception register](exceptions.md#12-the-unmaintained-crates-behind-zbus-5) names
+those packages, the review date and the removal condition.
 
 `rustls` is locked at 0.23.47, which has every published fix. From 0.23.48 its `ring`
 provider is deprecated for lacking post-quantum key exchange, so moving on means choosing

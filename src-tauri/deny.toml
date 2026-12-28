@@ -24,7 +24,14 @@ yanked = "deny"
 # An advisory is ignored only after it is recorded in docs/exceptions.md with an
 # owner, a scope, a rationale, and a review date. RUSTSEC-2024-0436 is a
 # build-time proc-macro dependency of the Specta release candidates in entry 2.
-ignore = ["RUSTSEC-2024-0436"]
+# The other three are the crates zbus 6 absorbed, in entry 12. They name one
+# crate each, so a vulnerability in zbus 5 or in those crates still fails.
+ignore = [
+    "RUSTSEC-2024-0436",
+    "RUSTSEC-2026-0370",
+    "RUSTSEC-2026-0371",
+    "RUSTSEC-2026-0372",
+]
 
 [bans]
 # Duplicate crate versions are reported, not fatal. Tauri, SQLx, and the
