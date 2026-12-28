@@ -29,7 +29,7 @@ const PROBE_SERVER: &str = "quota-sign-in-renewal-probe";
 
 /// How long the renewal is waited for before Quota stops waiting. Claude Code
 /// is left to finish on its own even then.
-const WAIT: Duration = Duration::from_secs(60);
+const WAIT: Duration = Duration::from_mins(1);
 
 /// The folder Claude Code runs in: an empty one Quota owns, so no project's
 /// settings, hooks or MCP servers apply.

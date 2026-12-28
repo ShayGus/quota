@@ -33,10 +33,10 @@ use quota_providers::token_logs::places;
 use tokio::sync::{Mutex, Notify, RwLock};
 
 /// How often the logs are looked at again.
-const LOG_INTERVAL: Duration = Duration::from_secs(300);
+const LOG_INTERVAL: Duration = Duration::from_mins(5);
 
 /// How often the accounts are looked over. Each is asked once an hour.
-const ACCOUNT_INTERVAL: Duration = Duration::from_secs(300);
+const ACCOUNT_INTERVAL: Duration = Duration::from_mins(5);
 
 /// What the counts are made from.
 pub(crate) struct TokenParts {

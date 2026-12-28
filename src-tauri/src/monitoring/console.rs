@@ -46,7 +46,7 @@ const STORAGE_FOLDER: &str = "console-sign-in";
 const PROFILE_FOLDER: &str = "browser-sign-in";
 
 /// How long a person has to sign in.
-const SIGN_IN_LIMIT: Duration = Duration::from_secs(15 * 60);
+const SIGN_IN_LIMIT: Duration = Duration::from_mins(15);
 
 /// Runs the console sign-in an attempt asked for, for an adapter that offers
 /// one, and answers the request carrying the session. Any other request comes

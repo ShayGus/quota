@@ -59,10 +59,10 @@ pub(super) fn stored_count(count: u64, table: &'static str) -> PersistenceResult
 
 /// Binds the five counts, in the order every table lists them.
 pub(super) fn bind_counts<'q>(
-    mut query: Query<'q, Sqlite, SqliteArguments<'q>>,
+    mut query: Query<'q, Sqlite, SqliteArguments>,
     counts: &TokenCounts,
     table: &'static str,
-) -> PersistenceResult<Query<'q, Sqlite, SqliteArguments<'q>>> {
+) -> PersistenceResult<Query<'q, Sqlite, SqliteArguments>> {
     for count in [
         counts.total,
         counts.input,

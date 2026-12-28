@@ -53,7 +53,7 @@ mod worker;
 const QUEUE_CAPACITY: usize = 64;
 const MAX_REMOTE_READS: usize = 2;
 const REMOTE_TIMEOUT: Duration = Duration::from_secs(10);
-const PERIODIC_REFRESH: Duration = Duration::from_secs(300);
+const PERIODIC_REFRESH: Duration = Duration::from_mins(5);
 
 /// One account refresh request. All request sources use this same channel.
 #[derive(Clone, Debug)]

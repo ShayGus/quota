@@ -16,10 +16,10 @@
 use std::time::{Duration, Instant, SystemTime};
 
 /// How long after one check cycle the next is due. The one place this is decided.
-pub(crate) const CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
+pub(crate) const CHECK_INTERVAL: Duration = Duration::from_mins(30);
 
 /// How often a running application asks whether a check is due.
-pub(crate) const WAKE_POLL: Duration = Duration::from_secs(60);
+pub(crate) const WAKE_POLL: Duration = Duration::from_mins(1);
 
 /// One reading of both clocks.
 #[derive(Debug, Clone, Copy)]
@@ -106,7 +106,7 @@ pub(crate) mod fake {
             Self {
                 state: Mutex::new(Moment {
                     monotonic: Duration::ZERO,
-                    wall: SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000),
+                    wall: SystemTime::UNIX_EPOCH + Duration::from_hours(500_000),
                 }),
             }
         }
@@ -141,8 +141,8 @@ mod tests {
     use super::fake::FakeClock;
     use super::*;
 
-    const HOUR: Duration = Duration::from_secs(60 * 60);
-    const MINUTE: Duration = Duration::from_secs(60);
+    const HOUR: Duration = Duration::from_hours(1);
+    const MINUTE: Duration = Duration::from_mins(1);
     const ONE_SECOND_SHORT_OF_THE_INTERVAL: Duration = Duration::from_secs(30 * 60 - 1);
 
     #[test]
