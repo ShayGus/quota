@@ -6,7 +6,7 @@
 //! does, a window is shown only when Muse reports its percent; one it leaves
 //! out is not shown, rather than as an empty allowance or a partial reading.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -21,7 +21,7 @@ use crate::muse::wire::{SubscriptionAnswer, UsageWindow};
 pub(crate) fn decode(
     answer: &SubscriptionAnswer,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     if answer.is_subs_active == Some(false) {
         return Err(ProviderError::Authorization);
@@ -74,7 +74,7 @@ fn window(
     bucket: &str,
     seconds: Option<i64>,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<Option<QuotaWindow>, ProviderError> {
     let draft = WindowDraft {
         provider: ProviderId::MuseCode,
@@ -124,7 +124,7 @@ mod tests {
         let pool = QuotaPoolId::new("pool-1").map_err(|_| ProviderError::InvalidData {
             detail: "the test pool".to_owned(),
         })?;
-        decode(&answer, &pool, Utc::now())
+        decode(&answer, &pool, Timestamp::now())
     }
 
     #[test]

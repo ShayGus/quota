@@ -6,7 +6,7 @@
 //! only reads the file. It never refreshes the token, whose refresh the CLI
 //! owns, so an expired token asks the person to sign in with the CLI again.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::{ProviderError, Secret};
 use serde_json::Value;
 
@@ -37,8 +37,8 @@ pub(crate) async fn token() -> Result<Secret, ProviderError> {
     let expired = entry
         .get("expires_at")
         .and_then(Value::as_str)
-        .and_then(|text| DateTime::parse_from_rfc3339(text).ok())
-        .is_some_and(|expires_at| expires_at.with_timezone(&Utc) <= Utc::now());
+        .and_then(|text| text.parse::<Timestamp>().ok())
+        .is_some_and(|expires_at| expires_at <= Timestamp::now());
     if expired {
         return Err(ProviderError::Authentication);
     }

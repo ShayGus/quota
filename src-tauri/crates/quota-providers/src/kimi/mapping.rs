@@ -6,7 +6,7 @@
 //! one is account-wide included quota; Kimi reports counts without a unit, so
 //! each becomes a percentage of its allowance.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -26,7 +26,7 @@ const MONTH_TOTAL: &str = "limit_month_total";
 pub(crate) fn decode(
     envelope: &UsageEnvelope,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let mut decoded = DecodedUsage::new();
     for limit in &envelope.limits {
@@ -93,7 +93,7 @@ fn draft<'a>(
     category: QuotaCategory,
     bucket: &'a str,
     seconds: Option<i64>,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> WindowDraft<'a> {
     WindowDraft {
         provider: ProviderId::Kimi,
@@ -185,7 +185,7 @@ mod tests {
         }))
         .expect("the body decodes");
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let received_at = DateTime::from_timestamp(1_700_000_000, 0).expect("an instant");
+        let received_at = Timestamp::from_second(1_700_000_000).expect("an instant");
         let usage = decode(&envelope, &pool, received_at).expect("the usage decodes");
 
         assert_eq!(usage.plan_label.as_deref(), Some("Intermediate"));
@@ -211,7 +211,7 @@ mod tests {
     #[test]
     fn an_answer_without_any_window_is_invalid() {
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let decoded = decode(&UsageEnvelope::default(), &pool, Utc::now());
+        let decoded = decode(&UsageEnvelope::default(), &pool, Timestamp::now());
         assert!(matches!(decoded, Err(ProviderError::InvalidData { .. })));
     }
 }

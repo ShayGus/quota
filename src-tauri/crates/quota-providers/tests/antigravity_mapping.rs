@@ -12,8 +12,9 @@
     reason = "fixture reads must fail loudly when a decode is wrong"
 )]
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
+use quota_domain::instant::offset_text;
 use quota_domain::provider::ProviderId;
 use quota_domain::quota::scope::ACCOUNT_RESOURCE;
 use quota_domain::quota::window::{BoundaryKind, QuotaCategory, QuotaWindow, SourceKind};
@@ -24,7 +25,7 @@ const TWO_GROUPS: &str = include_str!("fixtures/antigravity_two_groups.json");
 const WEEKLY_ONLY: &str = include_str!("fixtures/antigravity_weekly_only.json");
 
 fn decoded(report: &str) -> Result<OfflineReading, ProviderError> {
-    let received = DateTime::from_timestamp(1_794_500_000, 0).expect("a valid instant");
+    let received = Timestamp::constant(1_794_500_000, 0);
     decode_offline(ProviderId::Antigravity, report, "agy", received)
 }
 
@@ -38,13 +39,13 @@ fn seen(window: &QuotaWindow) -> (&str, QuotaCategory, Option<String>, Option<St
             .measurement
             .remaining_percent()
             .map(|left| format!("{:.0}", left.value())),
-        window.boundary.map(|reset| reset.at.to_rfc3339()),
+        window.boundary.map(|reset| offset_text(reset.at)),
     )
 }
 
 fn instant(text: &str) -> String {
-    let at: DateTime<Utc> = text.parse().expect("a valid instant");
-    at.to_rfc3339()
+    let at: Timestamp = text.parse().expect("a valid instant");
+    offset_text(at)
 }
 
 /// A share Google leaves out stays unknown, never zero. A reset at the Unix
@@ -114,7 +115,7 @@ fn a_weekly_limit_alone_is_a_complete_reading() {
         panic!("one window: {:?}", reading.windows);
     };
     assert_eq!(weekly.category, QuotaCategory::Weekly);
-    assert_eq!(weekly.duration, Some(chrono::Duration::days(7)));
+    assert_eq!(weekly.duration, Some(jiff::SignedDuration::from_hours(168)));
     assert_eq!(weekly.source, SourceKind::DocumentedCliProtocol);
     assert!(reading.is_complete());
 }

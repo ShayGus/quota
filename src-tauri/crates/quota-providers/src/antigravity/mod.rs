@@ -19,7 +19,7 @@ pub(crate) mod wire;
 use std::path::Path;
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::Timestamp;
 pub(crate) use mapping::decode;
 use quota_core::ports::{
     ClientProblem, ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter,
@@ -156,7 +156,7 @@ impl AntigravityAdapter {
         decoding::ensure_binding(binding, ProviderId::Antigravity, None, None)?;
         let report = self.usage().await?;
         let pool = decoding::pool_id(ProviderId::Antigravity, POOL_SEED);
-        let decoded = mapping::decode(&report, &pool, Utc::now())?;
+        let decoded = mapping::decode(&report, &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(identity()))
     }
 }

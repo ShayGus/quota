@@ -12,6 +12,7 @@ pub mod balance;
 pub mod error;
 pub mod group;
 pub mod ids;
+pub mod instant;
 pub mod percent;
 pub mod polling;
 pub mod preferences;

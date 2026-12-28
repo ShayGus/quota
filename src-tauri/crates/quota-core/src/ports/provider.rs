@@ -2,7 +2,7 @@
 
 use std::pin::Pin;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use quota_domain::account::{
     AccountCardinality, ConnectionState, CredentialOwnership, VerifiedIdentity,
@@ -33,7 +33,7 @@ pub enum ProviderError {
     #[error("rate limited until {retry_after:?}")]
     RateLimited {
         /// The provider's own deadline, when it sent one.
-        retry_after: Option<DateTime<Utc>>,
+        retry_after: Option<Timestamp>,
     },
     /// The credential must be renewed by the user.
     #[error("the credential must be reauthorized")]
@@ -196,7 +196,7 @@ pub struct ReadContext {
     /// The attempt that produced this read, for tracing and reconciliation.
     pub attempt_id: ConnectionAttemptId,
     /// The absolute deadline for the whole read, including helper startup.
-    pub deadline: Option<DateTime<Utc>>,
+    pub deadline: Option<Timestamp>,
 }
 
 /// A validated reading.

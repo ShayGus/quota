@@ -12,7 +12,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, Secret, SecretStore,
@@ -75,7 +75,7 @@ impl KimiAdapter {
         decode::ensure_binding(binding, ProviderId::Kimi, None, Some(profile))?;
         let envelope = self.usage(token, &context).await?;
         let pool = decode::pool_id(ProviderId::Kimi, profile);
-        let decoded = mapping::decode(&envelope, &pool, Utc::now())?;
+        let decoded = mapping::decode(&envelope, &pool, Timestamp::now())?;
         let plan = decoded.plan_label.clone();
         Ok(decoded.into_outcome(identity(profile, plan)))
     }

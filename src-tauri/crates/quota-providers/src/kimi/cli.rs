@@ -6,7 +6,7 @@
 //! refresh the CLI owns, so an expired token asks the person to sign in with
 //! the CLI again.
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{ProviderError, Secret};
 
 use crate::credentials::{process_lookup, profile_directory, read_json, string_at};
@@ -31,7 +31,7 @@ pub(crate) async fn token() -> Result<Secret, ProviderError> {
         .cloned()
         .and_then(|value| serde_json::from_value::<Numberish>(value).ok())
         .and_then(|value| value.whole());
-    if expires_at.is_some_and(|expires_at| expires_at <= Utc::now().timestamp()) {
+    if expires_at.is_some_and(|expires_at| expires_at <= Timestamp::now().as_second()) {
         return Err(ProviderError::Authentication);
     }
     Ok(Secret::new(token))

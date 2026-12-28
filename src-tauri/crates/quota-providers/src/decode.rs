@@ -14,7 +14,7 @@ mod identity;
 pub(crate) mod jwt;
 mod values;
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_core::ports::{ConnectionBinding, FetchOutcome, ProviderError, QuotaRead};
 use quota_domain::account::VerifiedIdentity;
 use quota_domain::ids::{DefinitionVersion, QuotaPoolId, QuotaWindowId};
@@ -146,7 +146,7 @@ pub(crate) struct WindowDraft<'a> {
     /// The reported duration, when the source gave one.
     pub(crate) duration_seconds: Option<i64>,
     /// When this process received the payload.
-    pub(crate) received_at: DateTime<Utc>,
+    pub(crate) received_at: Timestamp,
 }
 
 impl WindowDraft<'_> {
@@ -157,7 +157,7 @@ impl WindowDraft<'_> {
     pub(crate) fn build(
         &self,
         measurement: Measurement,
-        boundary_at: Option<DateTime<Utc>>,
+        boundary_at: Option<Timestamp>,
         issues: Vec<QuotaIssue>,
     ) -> Result<QuotaWindow, ProviderError> {
         let completeness =
@@ -179,7 +179,7 @@ impl WindowDraft<'_> {
             scope: scope(self.resource, self.resource_label)?,
             category: self.category,
             semantics: self.semantics,
-            duration: self.duration_seconds.map(Duration::seconds),
+            duration: self.duration_seconds.map(SignedDuration::from_secs),
             metric_role: self.metric_role,
             enforcement: Enforcement::Unknown,
             measurement,

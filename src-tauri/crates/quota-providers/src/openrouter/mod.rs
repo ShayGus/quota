@@ -13,7 +13,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, Secret, SecretStore,
@@ -114,7 +114,7 @@ impl OpenRouterAdapter {
         let credits = self.credits(key, &context).await?;
         let label = identity_label(&data);
         let pool = decode::pool_id(ProviderId::Openrouter, &profile);
-        let decoded = mapping::decode(&data, credits.as_ref(), &pool, Utc::now())?;
+        let decoded = mapping::decode(&data, credits.as_ref(), &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(identity(label, &data)))
     }
 }
@@ -217,7 +217,7 @@ impl ProviderAdapter for OpenRouterAdapter {
         context: ReadContext,
     ) -> ProviderFuture<'a, Result<AccountTokens, ProviderError>> {
         Box::pin(async move {
-            let asked_at = Utc::now();
+            let asked_at = Timestamp::now();
             let reply = self.get(activity::URL, key, &context).await?;
             activity::decode(reply.body, scope, asked_at)
         })

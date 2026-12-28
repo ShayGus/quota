@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_contracts::CommandError;
 use quota_contracts::commands::{BeginConnectionRequest, KeyGroupChoice, VerifiedCandidate};
 use quota_contracts::events::ConnectionProgress;
@@ -35,8 +35,8 @@ pub(super) struct CandidateIds {
 /// account records that read rather than the moment it was confirmed.
 #[derive(Clone, Copy)]
 pub(super) struct ReadTimestamps {
-    pub(super) dispatched_at: DateTime<Utc>,
-    pub(super) completed_at: DateTime<Utc>,
+    pub(super) dispatched_at: Timestamp,
+    pub(super) completed_at: Timestamp,
 }
 
 /// One candidate waiting for the person's decision.
@@ -271,7 +271,7 @@ async fn commit_candidate(
         fetch_state: quota_domain::account::FetchState::Idle,
         last_attempt_at: Some(timestamps.dispatched_at),
         last_success_at: Some(timestamps.completed_at),
-        next_attempt_at: Some(timestamps.completed_at + chrono::Duration::seconds(300)),
+        next_attempt_at: Some(timestamps.completed_at + jiff::SignedDuration::from_secs(300)),
         identity: Some(read.identity),
         windows,
         expected_but_missing_window_ids: read.expected_but_missing,

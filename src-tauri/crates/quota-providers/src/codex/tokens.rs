@@ -4,7 +4,9 @@
 //! Its answer also describes the person's profile. Only the token numbers and
 //! the day they reach are decoded; the types here have no field for the rest.
 
-use chrono::{NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::Offset;
 use quota_core::ports::{ConnectionBinding, ProviderError, ReadContext};
 use quota_domain::provider::ProviderId;
 use quota_domain::tokens::{AccountTokens, DayTokens, TokenCounts, TokenScope};
@@ -29,7 +31,7 @@ struct Stats {
 
 #[derive(Deserialize)]
 struct Bucket {
-    start_date: NaiveDate,
+    start_date: Date,
     tokens: Option<u64>,
 }
 
@@ -52,15 +54,12 @@ impl CodexAdapter {
             Some(&credential.profile_label),
         )?;
         let reply = self.get(URL, &credential, context).await?;
-        decode_tokens(reply.body, Utc::now().date_naive())
+        decode_tokens(reply.body, Offset::UTC.to_datetime(Timestamp::now()).date())
     }
 }
 
 /// `today` is the day the counts reach only when the answer names none.
-fn decode_tokens(
-    body: serde_json::Value,
-    today: NaiveDate,
-) -> Result<AccountTokens, ProviderError> {
+fn decode_tokens(body: serde_json::Value, today: Date) -> Result<AccountTokens, ProviderError> {
     let unsupported = || ProviderError::UnsupportedSchema {
         detail: "the payload did not match the supported Codex token shape".to_owned(),
     };
@@ -99,7 +98,7 @@ fn decode_tokens(
 mod tests {
     use super::*;
 
-    fn day(text: &str) -> NaiveDate {
+    fn day(text: &str) -> Date {
         text.parse().expect("a day")
     }
 

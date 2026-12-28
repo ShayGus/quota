@@ -17,7 +17,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DeviceAuthorization, DevicePoll, DiscoveredAccount, FetchOutcome,
     ProviderAdapter, ProviderError, ProviderFuture, ReadContext, Secret, SecretStore,
@@ -82,7 +82,7 @@ impl MuseAdapter {
     async fn subscription(
         &self,
         token: &Secret,
-        deadline: Option<chrono::DateTime<Utc>>,
+        deadline: Option<jiff::Timestamp>,
     ) -> Result<wire::SubscriptionAnswer, ProviderError> {
         let authorization = format!("Bearer {}", token.expose());
         let headers = [
@@ -128,7 +128,7 @@ impl MuseAdapter {
         decode::ensure_binding(binding, ProviderId::MuseCode, account.as_deref(), None)?;
         let seed = account.unwrap_or_else(|| "muse".to_owned());
         let pool = decode::pool_id(ProviderId::MuseCode, &seed);
-        let decoded = mapping::decode(&answer, &pool, Utc::now())?;
+        let decoded = mapping::decode(&answer, &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(identity(&answer)))
     }
 

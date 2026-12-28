@@ -8,7 +8,8 @@ mod rows;
 use std::collections::HashMap;
 
 use async_trait::async_trait;
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
 use quota_core::ports::{
     FileMark, RepositoryError, StoredAccountTokens, TokenLogSettings, TokenRecord, TokenRepository,
 };
@@ -136,7 +137,7 @@ impl SqliteTokenAdapter {
         transaction.commit().await.table(RECORDS)
     }
 
-    async fn add_up(&self, source: TokenLogSource, first_day: NaiveDate) -> PersistenceResult<()> {
+    async fn add_up(&self, source: TokenLogSource, first_day: Date) -> PersistenceResult<()> {
         let source = codec::encode(&source, DAYS)?;
         let first_day = first_day.to_string();
         let mut transaction = self.begin(DAYS).await?;
@@ -224,7 +225,7 @@ impl SqliteTokenAdapter {
         &self,
         account_id: &AccountId,
         tokens: &AccountTokens,
-        read_at: DateTime<Utc>,
+        read_at: Timestamp,
     ) -> PersistenceResult<()> {
         let mut transaction = self.begin(ACCOUNTS).await?;
         sqlx::query(
@@ -358,7 +359,7 @@ impl TokenRepository for SqliteTokenAdapter {
     async fn total_days(
         &self,
         source: TokenLogSource,
-        first_day: NaiveDate,
+        first_day: Date,
     ) -> Result<(), RepositoryError> {
         self.add_up(source, first_day)
             .await
@@ -381,7 +382,7 @@ impl TokenRepository for SqliteTokenAdapter {
         &self,
         account_id: &AccountId,
         tokens: &AccountTokens,
-        read_at: DateTime<Utc>,
+        read_at: Timestamp,
     ) -> Result<(), RepositoryError> {
         self.write_account(account_id, tokens, read_at)
             .await

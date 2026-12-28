@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use chrono::{DateTime, NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
 use quota_domain::ids::AccountId;
 use quota_domain::tokens::{AccountTokens, DayTokens, TokenCounts, TokenLogSource, TokenScope};
 
@@ -46,7 +47,7 @@ pub struct TokenRecord {
     /// A hash of the identity the tool gave it.
     pub key: String,
     /// The day it belongs to.
-    pub day: NaiveDate,
+    pub day: Date,
     /// The model.
     pub model: Option<String>,
     /// Its counts.
@@ -61,7 +62,7 @@ pub struct StoredAccountTokens {
     /// Its counts.
     pub tokens: AccountTokens,
     /// When they were read.
-    pub read_at: DateTime<Utc>,
+    pub read_at: Timestamp,
 }
 
 /// Token counts and the settings behind them.
@@ -96,7 +97,7 @@ pub trait TokenRepository: Send + Sync {
     async fn total_days(
         &self,
         source: TokenLogSource,
-        first_day: NaiveDate,
+        first_day: Date,
     ) -> Result<(), RepositoryError>;
 
     /// One tool's daily totals.
@@ -113,7 +114,7 @@ pub trait TokenRepository: Send + Sync {
         &self,
         account_id: &AccountId,
         tokens: &AccountTokens,
-        read_at: DateTime<Utc>,
+        read_at: Timestamp,
     ) -> Result<(), RepositoryError>;
 
     /// Deletes an account's counts and what its own token key covers.

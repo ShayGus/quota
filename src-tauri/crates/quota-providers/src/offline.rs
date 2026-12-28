@@ -6,7 +6,7 @@
 //! performs no I/O and makes no network call; the caller supplies the pool seed
 //! and the receipt instant.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::{QuotaPoolId, QuotaWindowId};
 use quota_domain::provider::ProviderId;
@@ -76,7 +76,7 @@ pub fn decode_offline(
     provider: ProviderId,
     payload: &str,
     pool_seed: &str,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<OfflineReading, ProviderError> {
     let trimmed = payload.trim_start_matches('\u{feff}').trim_start();
     if !trimmed.starts_with('{') {
@@ -98,7 +98,7 @@ fn decode_document(
     provider: ProviderId,
     document: serde_json::Value,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let decoded = match provider {
         ProviderId::Codex => {
@@ -208,14 +208,14 @@ mod tests {
             ProviderId::Codex,
             "<html><body>maintenance</body></html>",
             "seed",
-            Utc::now(),
+            Timestamp::now(),
         );
         assert!(matches!(result, Err(ProviderError::InvalidData { .. })));
     }
 
     #[test]
     fn a_provider_without_a_decoder_is_explicitly_unsupported() {
-        let result = decode_offline(ProviderId::Fixture, "{}", "seed", Utc::now());
+        let result = decode_offline(ProviderId::Fixture, "{}", "seed", Timestamp::now());
         assert!(matches!(
             result,
             Err(ProviderError::UnsupportedSchema { .. })

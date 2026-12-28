@@ -11,7 +11,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_domain::account::{AccountCardinality, CredentialOwnership};
 use quota_domain::ids::{
     AccountId, ConnectionId, DefinitionVersion, QuotaPoolId, QuotaWindowId, ResourceId,
@@ -47,7 +47,7 @@ impl TempDir {
         let unique = format!(
             "quota-persistence-{label}-{}-{}",
             std::process::id(),
-            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+            Timestamp::now().as_nanosecond()
         );
         let path = std::env::temp_dir().join(unique);
         std::fs::create_dir_all(&path).unwrap();
@@ -107,7 +107,7 @@ pub(crate) fn window(
     id: &str,
     pool_id: &str,
     remaining: f64,
-    observed_at: DateTime<Utc>,
+    observed_at: Timestamp,
 ) -> QuotaWindow {
     QuotaWindow {
         id: QuotaWindowId::new(id).unwrap(),
@@ -116,7 +116,7 @@ pub(crate) fn window(
         scope: QuotaScope::new(ResourceId::new("model_x").unwrap(), "Model X").unwrap(),
         category: QuotaCategory::Weekly,
         semantics: WindowSemantics::AnchoredPeriod,
-        duration: Some(Duration::days(7)),
+        duration: Some(SignedDuration::from_hours(168)),
         metric_role: MetricRole::IncludedAllowance,
         enforcement: Enforcement::Hard,
         measurement: Measurement::Percentage(
@@ -126,14 +126,14 @@ pub(crate) fn window(
             )
             .unwrap(),
         ),
-        period_started_at: Some(observed_at - Duration::days(2)),
+        period_started_at: Some(observed_at - SignedDuration::from_hours(48)),
         boundary: Some(Boundary {
-            at: observed_at + Duration::days(5),
+            at: observed_at + SignedDuration::from_hours(120),
             kind: BoundaryKind::FullReset,
         }),
         observed_at: Some(observed_at),
         received_at: observed_at,
-        valid_until: Some(observed_at + Duration::hours(1)),
+        valid_until: Some(observed_at + SignedDuration::from_hours(1)),
         source: SourceKind::DocumentedApi,
         completeness: Completeness::Complete,
         definition_version: DefinitionVersion::INITIAL,
@@ -142,8 +142,8 @@ pub(crate) fn window(
 }
 
 /// A fixed instant, so a failure names a readable time.
-pub(crate) fn at(hours: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 0, 0, 0).unwrap() + Duration::hours(hours)
+pub(crate) fn at(hours: i64) -> Timestamp {
+    "2026-03-01T00:00:00Z".parse::<Timestamp>().unwrap() + SignedDuration::from_hours(hours)
 }
 
 /// A provider scope, for backoff fixtures.

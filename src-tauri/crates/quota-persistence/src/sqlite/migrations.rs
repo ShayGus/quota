@@ -141,7 +141,7 @@ async fn apply(pool: &SqlitePool, version: u32, statements: &'static str) -> Per
 
     sqlx::query("INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)")
         .bind(version)
-        .bind(codec::instant(chrono::Utc::now()))
+        .bind(codec::instant(jiff::Timestamp::now()))
         .execute(&mut *transaction)
         .await
         .map_err(|_| PersistenceError::MigrationFailed { version })?;

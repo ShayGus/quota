@@ -8,7 +8,7 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use reqwest::StatusCode;
 use reqwest::redirect::Policy;
@@ -37,7 +37,7 @@ pub(crate) struct GetRequest<'a> {
     /// Request headers, including the credential when the provider needs one.
     pub(crate) headers: &'a [(&'a str, &'a str)],
     /// The absolute deadline for the whole read, when the scheduler gave one.
-    pub(crate) deadline: Option<DateTime<Utc>>,
+    pub(crate) deadline: Option<Timestamp>,
 }
 
 /// What a completed request returned, before any provider interpretation.
@@ -45,7 +45,7 @@ pub(crate) struct HttpReply {
     /// The response status.
     pub(crate) status: StatusCode,
     /// The provider's own `Retry-After` deadline, when it sent one.
-    pub(crate) retry_after: Option<DateTime<Utc>>,
+    pub(crate) retry_after: Option<Timestamp>,
     /// The response body, decoded as JSON.
     pub(crate) body: serde_json::Value,
 }
@@ -180,7 +180,7 @@ pub(crate) enum Answers {
 pub(crate) async fn send(
     mut builder: reqwest::RequestBuilder,
     headers: &[(&str, &str)],
-    deadline: Option<DateTime<Utc>>,
+    deadline: Option<Timestamp>,
     answers: Answers,
 ) -> Result<HttpReply, ProviderError> {
     if let Some(remaining) = remaining_timeout(deadline) {
@@ -247,13 +247,13 @@ static CRYPTO_PROVIDER: LazyLock<()> = LazyLock::new(|| {
 });
 
 /// The deadline remaining before the read must stop, or the default.
-fn remaining_timeout(deadline: Option<DateTime<Utc>>) -> Option<Duration> {
+fn remaining_timeout(deadline: Option<Timestamp>) -> Option<Duration> {
     let deadline = deadline?;
-    let remaining = deadline.signed_duration_since(Utc::now());
-    if remaining <= chrono::Duration::zero() {
+    let remaining = deadline.duration_since(Timestamp::now());
+    if remaining <= jiff::SignedDuration::ZERO {
         return Some(Duration::from_millis(1));
     }
-    let millis = u64::try_from(remaining.num_milliseconds()).ok()?;
+    let millis = u64::try_from(remaining.as_millis()).ok()?;
     Some(Duration::from_millis(millis))
 }
 
@@ -288,7 +288,7 @@ fn too_large() -> ProviderError {
 }
 
 /// The provider's own retry deadline, when it sent one.
-fn retry_after(response: &reqwest::Response) -> Result<Option<DateTime<Utc>>, ProviderError> {
+fn retry_after(response: &reqwest::Response) -> Result<Option<Timestamp>, ProviderError> {
     let invalid = || ProviderError::InvalidData {
         detail: "the provider retry deadline was outside the supported range".to_owned(),
     };
@@ -297,13 +297,14 @@ fn retry_after(response: &reqwest::Response) -> Result<Option<DateTime<Utc>>, Pr
     };
     let text = value.to_str().map_err(|_| invalid())?.trim();
     if let Ok(seconds) = text.parse::<i64>() {
-        return chrono::Duration::try_seconds(seconds.max(0))
-            .and_then(|delay| Utc::now().checked_add_signed(delay))
+        return Timestamp::now()
+            .checked_add(jiff::SignedDuration::from_secs(seconds.max(0)))
             .map(Some)
-            .ok_or_else(invalid);
+            .map_err(|_| invalid());
     }
-    DateTime::parse_from_rfc2822(text)
-        .map(|parsed| Some(parsed.with_timezone(&Utc)))
+    jiff::fmt::rfc2822::DateTimeParser::new()
+        .parse_timestamp(text)
+        .map(Some)
         .map_err(|_| invalid())
 }
 
@@ -331,7 +332,7 @@ fn transport_error(error: &reqwest::Error) -> ProviderError {
 /// a server-side fault is.
 pub(crate) fn classify_status(
     status: StatusCode,
-    retry_after: Option<DateTime<Utc>>,
+    retry_after: Option<Timestamp>,
 ) -> Option<ProviderError> {
     if status.is_success() {
         return None;
@@ -377,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_rate_limit_keeps_the_provider_deadline() {
-        let deadline = Utc::now() + chrono::Duration::seconds(30);
+        let deadline = Timestamp::now() + jiff::SignedDuration::from_secs(30);
         let classified = classify_status(StatusCode::TOO_MANY_REQUESTS, Some(deadline));
         assert_eq!(
             classified,
@@ -443,7 +444,7 @@ mod tests {
                 let _read = stream.read(&mut request);
                 write!(stream, "HTTP/1.1 {status}\r\nRetry-After: 60\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
             });
-            let before = Utc::now();
+            let before = Timestamp::now();
             let error = ProviderHttp::new()
                 .unwrap()
                 .get(GetRequest {
@@ -462,7 +463,7 @@ mod tests {
                     else {
                         panic!("expected rate limit");
                     };
-                    assert!(at >= before + chrono::Duration::seconds(60));
+                    assert!(at >= before + jiff::SignedDuration::from_secs(60));
                 }
                 "401 Unauthorized" => assert_eq!(error, ProviderError::Authentication),
                 _ => assert_eq!(error, ProviderError::Authorization),

@@ -1,7 +1,7 @@
 //! The phone page port over `SQLite`: its settings row and its paired phones.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError, StoredPhone};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
@@ -160,7 +160,7 @@ impl PhonePageRepository for SqlitePhonePageAdapter {
             .map_err(|error| map_error(&error))
     }
 
-    async fn mark_seen(&self, id: &str, at: DateTime<Utc>) -> Result<(), RepositoryError> {
+    async fn mark_seen(&self, id: &str, at: Timestamp) -> Result<(), RepositoryError> {
         sqlx::query("UPDATE paired_phones SET last_seen_at = ? WHERE id = ?")
             .bind(codec::instant(at))
             .bind(id)

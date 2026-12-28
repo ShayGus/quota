@@ -5,7 +5,7 @@
 )]
 #![expect(clippy::unwrap_used, reason = "synthetic account fixtures")]
 
-use chrono::{DateTime, Duration};
+use jiff::{SignedDuration, Timestamp};
 use quota_core::{AccountRegistry, CoreError, StoredAccount};
 use quota_domain::account::{
     AccountCardinality, ConnectionState, ConnectionSummary, CredentialOwnership, FetchState,
@@ -59,13 +59,13 @@ fn reconnect_before_dispatch_rejects_the_old_binding_without_stamping() {
     let captured = registry.get(&account_id).unwrap().binding.clone();
     registry.set_generation(&connection_id, 1).unwrap();
     let before = registry.get(&account_id).unwrap().clone();
-    let now = DateTime::UNIX_EPOCH;
+    let now = Timestamp::UNIX_EPOCH;
     assert!(matches!(
         registry.record_dispatch(
             &account_id,
             &captured,
             now,
-            Some(now + Duration::seconds(300))
+            Some(now + SignedDuration::from_secs(300))
         ),
         Err(CoreError::StaleResult)
     ));
@@ -76,7 +76,7 @@ fn reconnect_before_dispatch_rejects_the_old_binding_without_stamping() {
             &account_id,
             &before.binding,
             now,
-            Some(now + Duration::seconds(300)),
+            Some(now + SignedDuration::from_secs(300)),
         )
         .unwrap();
     assert_eq!(dispatched.binding, before.binding);
@@ -85,6 +85,6 @@ fn reconnect_before_dispatch_rejects_the_old_binding_without_stamping() {
     assert_eq!(dispatched.stored.last_success_at, None);
     assert_eq!(
         dispatched.stored.next_attempt_at,
-        Some(now + Duration::seconds(300))
+        Some(now + SignedDuration::from_secs(300))
     );
 }

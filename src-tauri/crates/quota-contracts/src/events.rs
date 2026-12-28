@@ -173,7 +173,7 @@ mod tests {
                 schema_version: 1,
                 app_instance_id: instance,
                 revision: 7,
-                generated_at: chrono::DateTime::UNIX_EPOCH,
+                generated_at: jiff::Timestamp::UNIX_EPOCH,
                 monitoring_state: MonitoringState::Running,
                 persistence_status: PersistenceStatus::Available,
                 connections: Vec::new(),

@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 use quota_domain::account::{ConnectionState, ConnectionSummary, FetchState, VerifiedIdentity};
 use quota_domain::ids::{AccountId, ConnectionId};
@@ -29,11 +29,11 @@ pub struct StoredAccount {
     /// How the last read attempt went.
     pub fetch_state: FetchState,
     /// When the last read attempt ran.
-    pub last_attempt_at: Option<DateTime<Utc>>,
+    pub last_attempt_at: Option<Timestamp>,
     /// When a reading was last accepted.
-    pub last_success_at: Option<DateTime<Utc>>,
+    pub last_success_at: Option<Timestamp>,
     /// When the next read becomes eligible.
-    pub next_attempt_at: Option<DateTime<Utc>>,
+    pub next_attempt_at: Option<Timestamp>,
     /// The verified identity, when one was confirmed.
     pub identity: Option<VerifiedIdentity>,
     /// The account's windows, newest reading per window.
@@ -57,15 +57,15 @@ pub struct BackoffState {
     /// How many consecutive transient failures happened.
     pub attempts: u32,
     /// The earliest instant another read may start.
-    pub next_eligible_at: DateTime<Utc>,
+    pub next_eligible_at: Timestamp,
     /// The provider's own `Retry-After`, when it sent one.
-    pub provider_retry_after: Option<DateTime<Utc>>,
+    pub provider_retry_after: Option<Timestamp>,
 }
 
 impl BackoffState {
     /// Whether the deadline has passed at `now`.
     #[must_use]
-    pub fn is_waiting_at(&self, now: DateTime<Utc>) -> bool {
+    pub fn is_waiting_at(&self, now: Timestamp) -> bool {
         self.next_eligible_at > now
     }
 }
@@ -82,7 +82,7 @@ pub struct AlertEpisode {
     /// The crossed level.
     pub level: AlertLevel,
     /// When the episode opened.
-    pub opened_at: DateTime<Utc>,
+    pub opened_at: Timestamp,
 }
 
 /// How severe a crossing was.
@@ -135,7 +135,7 @@ pub trait AccountRepository: Send + Sync {
         &self,
         account_id: &AccountId,
         windows: &[QuotaWindow],
-        observed_at: Option<DateTime<Utc>>,
+        observed_at: Option<Timestamp>,
     ) -> Result<(), RepositoryError>;
 
     /// Builds the transport projection for one stored account.
@@ -236,6 +236,6 @@ impl RepositoryError {
 
 /// The number of retries a durable owner should tolerate before degrading.
 #[must_use]
-pub fn default_history_retention() -> Duration {
-    Duration::days(30)
+pub fn default_history_retention() -> SignedDuration {
+    SignedDuration::from_hours(720)
 }

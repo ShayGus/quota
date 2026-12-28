@@ -6,7 +6,7 @@
 //! interval, the provider's floor, a reported boundary and a stale reading all
 //! constrain the next read the same way.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_domain::polling::{PollingStrategy, ProviderPollingPolicy};
 
 use quota_domain::snapshot::MonitoringState;
@@ -18,15 +18,15 @@ pub(crate) struct ReadSchedule<'a> {
     /// The policy the provider or the user saved.
     pub policy: &'a ProviderPollingPolicy,
     /// When this account last sent a real read, if it ever has.
-    pub last_attempt: Option<DateTime<Utc>>,
+    pub last_attempt: Option<Timestamp>,
     /// When the last accepted reading arrived, if there was one.
-    pub last_success: Option<DateTime<Utc>>,
+    pub last_success: Option<Timestamp>,
     /// When the current reading stops being current, if it expires.
-    pub valid_until: Option<DateTime<Utc>>,
+    pub valid_until: Option<Timestamp>,
     /// Now.
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     pub reason: RefreshReason,
-    pub backoff_until: Option<DateTime<Utc>>,
+    pub backoff_until: Option<Timestamp>,
 }
 
 /// The earliest instant this account may be read again.
@@ -42,7 +42,7 @@ pub(crate) struct ReadSchedule<'a> {
 /// `now`. Measuring it from `now` would make every check move the next read
 /// another whole interval into the future, so an account would never become due
 /// at all. An account that has never been read is due immediately.
-pub(crate) fn next_read_at(schedule: &ReadSchedule<'_>) -> DateTime<Utc> {
+pub(crate) fn next_read_at(schedule: &ReadSchedule<'_>) -> Timestamp {
     let ReadSchedule {
         policy,
         last_attempt,
@@ -59,22 +59,28 @@ pub(crate) fn next_read_at(schedule: &ReadSchedule<'_>) -> DateTime<Utc> {
     let valid_until = *valid_until;
 
     let strategy_delay = match &policy.strategy {
-        PollingStrategy::FixedInterval(fixed) => Duration::seconds(fixed.visible_seconds.into()),
-        PollingStrategy::Adaptive(adaptive) => Duration::seconds(adaptive.step_seconds.into()),
+        PollingStrategy::FixedInterval(fixed) => {
+            SignedDuration::from_secs(fixed.visible_seconds.into())
+        }
+        PollingStrategy::Adaptive(adaptive) => {
+            SignedDuration::from_secs(adaptive.step_seconds.into())
+        }
         PollingStrategy::EventAssisted(assisted) => {
-            Duration::seconds(assisted.verification_seconds.into())
+            SignedDuration::from_secs(assisted.verification_seconds.into())
         }
         PollingStrategy::BoundaryAware(boundary) => {
-            let base = Duration::seconds(boundary.base.visible_seconds.into());
+            let base = SignedDuration::from_secs(boundary.base.visible_seconds.into());
             match valid_until {
                 // A boundary inside the grace period earns one early check, so
                 // the reported reset is verified rather than assumed.
                 Some(reset)
                     if reset > now
                         && reset - now
-                            <= Duration::seconds(boundary.boundary_grace_seconds.into()) =>
+                            <= SignedDuration::from_secs(
+                                boundary.boundary_grace_seconds.into(),
+                            ) =>
                 {
-                    Duration::zero()
+                    SignedDuration::ZERO
                 }
                 _ => base,
             }
@@ -83,7 +89,7 @@ pub(crate) fn next_read_at(schedule: &ReadSchedule<'_>) -> DateTime<Utc> {
 
     let anchor = last_attempt.or(*last_success);
     let strategy_floor = match anchor {
-        Some(anchor) => anchor + strategy_delay.max(Duration::zero()),
+        Some(anchor) => anchor + strategy_delay.max(SignedDuration::ZERO),
         None => now,
     };
 
@@ -95,7 +101,8 @@ pub(crate) fn next_read_at(schedule: &ReadSchedule<'_>) -> DateTime<Utc> {
         .max()
         .map_or(now, |last| {
             *last
-                + chrono::Duration::from_std(policy.strategy.minimum_interval()).unwrap_or_default()
+                + jiff::SignedDuration::try_from(policy.strategy.minimum_interval())
+                    .unwrap_or_default()
         });
 
     let mut next = strategy_floor.max(provider_floor);
@@ -117,8 +124,8 @@ pub(super) fn read_is_due(
     reason: RefreshReason,
     monitoring: &MonitoringState,
     enabled: bool,
-    next: DateTime<Utc>,
-    now: DateTime<Utc>,
+    next: Timestamp,
+    now: Timestamp,
 ) -> bool {
     (reason == RefreshReason::Reconnect || (*monitoring != MonitoringState::Paused && enabled))
         && next <= now
@@ -196,8 +203,8 @@ mod tests {
         ]
     }
 
-    fn base() -> DateTime<Utc> {
-        DateTime::from_timestamp(1_789_000_000, 0).expect("a fixed instant")
+    fn base() -> Timestamp {
+        Timestamp::from_second(1_789_000_000).expect("a fixed instant")
     }
 
     /// A schedule whose last real read and last accepted reading are both at the
@@ -208,7 +215,7 @@ mod tests {
             last_attempt: Some(base()),
             last_success: Some(base()),
             valid_until: None,
-            now: base() + Duration::seconds(elapsed_seconds),
+            now: base() + SignedDuration::from_secs(elapsed_seconds),
             reason: RefreshReason::Scheduled,
             backoff_until: None,
         }
@@ -222,12 +229,12 @@ mod tests {
             let fixed = fixed_policy();
             assert_eq!(
                 next_read_at(&schedule(&event_assisted, elapsed)),
-                base() + Duration::seconds(300),
+                base() + SignedDuration::from_secs(300),
                 "the due time stays one interval after the last real read"
             );
             assert_eq!(
                 next_read_at(&schedule(&fixed, elapsed)),
-                base() + Duration::seconds(300)
+                base() + SignedDuration::from_secs(300)
             );
         }
     }
@@ -249,11 +256,17 @@ mod tests {
         assert_eq!(next_read_at(&current), base());
         current.last_attempt = Some(base());
         current.last_success = Some(base());
-        current.now = base() + Duration::seconds(299);
-        assert_eq!(next_read_at(&current), base() + Duration::seconds(300));
-        current.now = base() + Duration::seconds(300);
-        assert_eq!(next_read_at(&current), base() + Duration::seconds(300));
-        current.now = base() + Duration::seconds(301);
+        current.now = base() + SignedDuration::from_secs(299);
+        assert_eq!(
+            next_read_at(&current),
+            base() + SignedDuration::from_secs(300)
+        );
+        current.now = base() + SignedDuration::from_secs(300);
+        assert_eq!(
+            next_read_at(&current),
+            base() + SignedDuration::from_secs(300)
+        );
+        current.now = base() + SignedDuration::from_secs(301);
         assert!(
             next_read_at(&current) <= current.now,
             "one second past the interval the account is due again"
@@ -271,8 +284,11 @@ mod tests {
             for policy in all_policies() {
                 let mut current = schedule(&policy, 1);
                 current.reason = reason;
-                current.valid_until = Some(base() + Duration::seconds(2));
-                assert_eq!(next_read_at(&current), base() + Duration::seconds(300));
+                current.valid_until = Some(base() + SignedDuration::from_secs(2));
+                assert_eq!(
+                    next_read_at(&current),
+                    base() + SignedDuration::from_secs(300)
+                );
                 assert!(next_read_at(&current) > current.now);
             }
         }
@@ -315,7 +331,7 @@ mod tests {
             current.now
         ));
         current.last_attempt = Some(current.now);
-        current.backoff_until = Some(current.now + Duration::hours(1));
+        current.backoff_until = Some(current.now + SignedDuration::from_hours(1));
         for reason in [
             RefreshReason::Scheduled,
             RefreshReason::UserRequested,
@@ -325,9 +341,9 @@ mod tests {
         ] {
             current.reason = reason;
             for elapsed in [300, 3599, 3600] {
-                current.now = base() + Duration::seconds(1 + elapsed);
+                current.now = base() + SignedDuration::from_secs(1 + elapsed);
                 let deadline = next_read_at(&current);
-                assert_eq!(deadline, base() + Duration::seconds(3601));
+                assert_eq!(deadline, base() + SignedDuration::from_secs(3601));
                 assert_eq!(
                     read_is_due(
                         reason,
@@ -360,9 +376,12 @@ mod tests {
     fn a_short_retry_deadline_never_understates_policy_spacing() {
         for policy in all_policies() {
             let mut current = schedule(&policy, 0);
-            current.backoff_until = Some(base() + Duration::seconds(60));
-            assert_eq!(next_read_at(&current), base() + Duration::seconds(300));
-            current.now = base() + Duration::seconds(60);
+            current.backoff_until = Some(base() + SignedDuration::from_secs(60));
+            assert_eq!(
+                next_read_at(&current),
+                base() + SignedDuration::from_secs(300)
+            );
+            current.now = base() + SignedDuration::from_secs(60);
             assert!(!read_is_due(
                 current.reason,
                 &MonitoringState::Running,
@@ -370,7 +389,7 @@ mod tests {
                 next_read_at(&current),
                 current.now
             ));
-            current.now = base() + Duration::seconds(300);
+            current.now = base() + SignedDuration::from_secs(300);
             assert!(read_is_due(
                 current.reason,
                 &MonitoringState::Running,

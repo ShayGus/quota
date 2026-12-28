@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp, ToSpan};
 use quota_contracts::tokens::TokenFolderState;
 use quota_core::ports::{FileMark, LogFolder, RepositoryError, TokenRecord};
 use quota_domain::tokens::TokenLogSource;
@@ -13,13 +14,13 @@ use super::{TokenService, local_day};
 
 /// How many days back a log is counted. A day's total is settled once it is
 /// older, and stays when the tool deletes the log.
-const COUNTED_DAYS: u64 = 90;
+const COUNTED_DAYS: i64 = 90;
 
 /// The stretch of time one look covers.
 #[derive(Clone, Copy)]
 struct Reach {
-    first_day: NaiveDate,
-    since: DateTime<Utc>,
+    first_day: Date,
+    since: Timestamp,
 }
 
 impl TokenService {
@@ -40,10 +41,10 @@ impl TokenService {
         let reach = Reach {
             first_day: self
                 .today()
-                .checked_sub_days(Days::new(COUNTED_DAYS))
-                .unwrap_or(NaiveDate::MIN),
+                .checked_sub(COUNTED_DAYS.days())
+                .unwrap_or(Date::MIN),
             since: now
-                .checked_sub_days(Days::new(COUNTED_DAYS + 1))
+                .checked_sub(SignedDuration::from_hours(24 * (COUNTED_DAYS + 1)))
                 .unwrap_or(now),
         };
         let running = wsl::running().await;
@@ -90,7 +91,7 @@ impl TokenService {
             let mark = marks.get(&file.key);
             let unchanged = mark
                 .is_some_and(|mark| mark.size == file.size && mark.modified_ms == file.modified_ms);
-            if unchanged || file.modified_ms < reach.since.timestamp_millis() {
+            if unchanged || file.modified_ms < reach.since.as_millisecond() {
                 continue;
             }
             if !self.still_reads(folder).await {
@@ -115,7 +116,7 @@ impl TokenService {
         source: TokenLogSource,
         file: &LogFile,
         read: token_logs::LogRead,
-        first_day: NaiveDate,
+        first_day: Date,
     ) -> Result<(), RepositoryError> {
         let records: Vec<TokenRecord> = read
             .records

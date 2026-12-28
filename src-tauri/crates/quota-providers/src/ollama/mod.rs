@@ -14,7 +14,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, Secret, SecretStore,
@@ -81,7 +81,7 @@ impl OllamaAdapter {
 
     /// The request line a signature covers: the path and a fresh timestamp.
     fn request_uri(path: &str) -> String {
-        format!("{path}?ts={}", Utc::now().timestamp())
+        format!("{path}?ts={}", Timestamp::now().as_second())
     }
 
     async fn balance(
@@ -153,7 +153,7 @@ impl OllamaAdapter {
         let balance = self.balance(signer, &context).await?;
         let account = self.account(signer, &context).await;
         let pool = decode::pool_id(ProviderId::OllamaCloud, &profile);
-        let decoded = mapping::decode(&balance, &pool, Utc::now())?;
+        let decoded = mapping::decode(&balance, &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(identity(signer, &account)))
     }
 

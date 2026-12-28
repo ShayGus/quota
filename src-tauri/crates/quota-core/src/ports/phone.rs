@@ -1,7 +1,7 @@
 //! What the optional phone page needs from durable state.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use super::RepositoryError;
 
@@ -31,9 +31,9 @@ pub struct StoredPhone {
     /// What kind of phone it is, such as `iPhone`.
     pub label: String,
     /// When it was paired.
-    pub paired_at: DateTime<Utc>,
+    pub paired_at: Timestamp,
     /// When it last read the page.
-    pub last_seen_at: DateTime<Utc>,
+    pub last_seen_at: Timestamp,
 }
 
 /// The phone page's settings and its paired phones.
@@ -55,7 +55,7 @@ pub trait PhonePageRepository: Send + Sync {
     async fn phone_by_hash(&self, key_hash: &str) -> Result<Option<StoredPhone>, RepositoryError>;
 
     /// Records when a phone last read the page.
-    async fn mark_seen(&self, id: &str, at: DateTime<Utc>) -> Result<(), RepositoryError>;
+    async fn mark_seen(&self, id: &str, at: Timestamp) -> Result<(), RepositoryError>;
 
     /// Removes a phone, so its key opens nothing.
     async fn remove_phone(&self, id: &str) -> Result<(), RepositoryError>;

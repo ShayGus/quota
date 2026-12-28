@@ -17,8 +17,8 @@ fn reading(loaded: i64, spent: i64) -> BalanceReading {
     }
 }
 
-fn at(hours: i64) -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(1_790_000_000, 0).expect("an instant") + Duration::hours(hours)
+fn at(hours: i64) -> Timestamp {
+    Timestamp::from_second(1_790_000_000).expect("an instant") + SignedDuration::from_hours(hours)
 }
 
 fn left(ledger: &BalanceLedger) -> (Option<i64>, Option<i64>) {
@@ -45,11 +45,11 @@ fn a_rise_in_the_amount_loaded_is_a_top_up_of_exactly_that_much() {
     // $50 loaded, and $2 spent since the last reading.
     let topped = BalanceLedger::record(Some(&first), &reading(15_000, 9_200), at(2));
     assert_eq!(topped.baseline_kind, BaselineKind::TopUp);
-    assert_eq!(topped.baseline_at, at(2));
+    assert_eq!(topped.baseline_at, at(2).into());
     assert_eq!(
         topped.top_ups,
         vec![TopUp {
-            detected_at: at(2),
+            detected_at: at(2).into(),
             amount_minor: 5_000,
             balance_after_minor: 6_000,
         }]
@@ -89,7 +89,7 @@ fn the_top_up_history_is_bounded() {
     }
     assert_eq!(ledger.top_ups.len(), TOP_UP_HISTORY);
     assert_eq!(ledger.top_ups[0].amount_minor, 100);
-    assert_eq!(ledger.top_ups[0].detected_at, at(30));
+    assert_eq!(ledger.top_ups[0].detected_at, at(30).into());
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn samples_are_kept_at_most_hourly() {
         ledger = BalanceLedger::record(
             Some(&ledger),
             &reading(10_000, minutes),
-            at(0) + Duration::minutes(minutes),
+            at(0) + SignedDuration::from_mins(minutes),
         );
     }
     assert_eq!(ledger.samples.len(), 1);
@@ -157,7 +157,7 @@ fn grant(amount: i64, remaining: i64, expires_hours: i64) -> CreditGrant {
         kind: CreditKind::Purchased,
         amount_minor: amount,
         remaining_minor: remaining,
-        expires_at: at(expires_hours),
+        expires_at: at(expires_hours).into(),
     }
 }
 
@@ -190,7 +190,7 @@ fn listed_grants_measure_the_balance_from_their_sum_from_the_first_reading() {
     assert_eq!(summary.credits.len(), 2);
     assert_eq!(
         summary.credits[0].expires_at,
-        at(600),
+        at(600).into(),
         "soonest to expire first"
     );
     assert_eq!(

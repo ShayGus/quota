@@ -5,7 +5,8 @@
 //! its scope, its period and its source, and readings of two scopes are never
 //! added together. A part a source does not report is unknown, never zero.
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use jiff::civil::Date;
+use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -173,7 +174,7 @@ pub enum TokenDays {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DayTokens {
     /// The day.
-    pub day: NaiveDate,
+    pub day: Date,
     /// The model, when the source names one.
     pub model: Option<String>,
     /// What was used.
@@ -186,7 +187,7 @@ pub struct AccountTokens {
     /// What the counts cover.
     pub scope: TokenScope,
     /// The last day the counts include.
-    pub through: NaiveDate,
+    pub through: Date,
     /// Everything ever used, when the provider says.
     pub lifetime: Option<u64>,
     /// The daily counts.
@@ -251,12 +252,15 @@ pub struct TokenReading {
     /// Whose midnight ends their days.
     pub days: TokenDays,
     /// The first day any count is kept for.
-    pub since: Option<NaiveDate>,
+    #[specta(type = Option<String>)]
+    pub since: Option<Date>,
     /// The last day they include.
-    pub through: NaiveDate,
+    #[specta(type = String)]
+    pub through: Date,
     /// When they were last read, or `None` when that has not happened since
     /// Quota started.
-    pub read_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub read_at: Option<Timestamp>,
     /// Why they are older than they should be.
     pub problem: Option<TokenProblem>,
     /// The counts of each period.
@@ -270,11 +274,7 @@ pub struct TokenReading {
 /// `empty` is what a day without a row means: a known none for a source that
 /// lists only days with use, and `None` for one whose missing day says nothing.
 #[must_use]
-pub fn periods(
-    days: &[DayTokens],
-    through: NaiveDate,
-    empty: Option<TokenCounts>,
-) -> Vec<TokenPeriod> {
+pub fn periods(days: &[DayTokens], through: Date, empty: Option<TokenCounts>) -> Vec<TokenPeriod> {
     [
         (TokenPeriodKind::Day, 1),
         (TokenPeriodKind::Week, 7),
@@ -294,7 +294,7 @@ pub fn periods(
 
 /// The most used models of the thirty days ending with `through`.
 #[must_use]
-pub fn models(days: &[DayTokens], through: NaiveDate) -> Vec<ModelTokens> {
+pub fn models(days: &[DayTokens], through: Date) -> Vec<ModelTokens> {
     let mut models: Vec<ModelTokens> = Vec::new();
     for day in within(days, through, 30) {
         let Some(name) = &day.model else { continue };
@@ -314,10 +314,10 @@ pub fn models(days: &[DayTokens], through: NaiveDate) -> Vec<ModelTokens> {
     models
 }
 
-fn within(days: &[DayTokens], through: NaiveDate, length: u64) -> impl Iterator<Item = &DayTokens> {
+fn within(days: &[DayTokens], through: Date, length: i64) -> impl Iterator<Item = &DayTokens> {
     let from = through
-        .checked_sub_days(Days::new(length.saturating_sub(1)))
-        .unwrap_or(NaiveDate::MIN);
+        .checked_sub((length - 1).days())
+        .unwrap_or(Date::MIN);
     days.iter()
         .filter(move |day| day.day >= from && day.day <= through)
 }

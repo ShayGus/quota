@@ -7,7 +7,7 @@
 //! and never takes part in ranking. An amount without a usable scale stays
 //! uninterpreted instead of inventing a currency.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -41,7 +41,7 @@ const DEFAULT_CURRENCY: &str = "USD";
 pub(crate) fn decode(
     usage: &ClaudeUsage,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     if usage.is_empty() {
         return Err(ProviderError::InvalidData {
@@ -184,7 +184,7 @@ fn named_limit(
     limit: &ClaudeLimit,
     bucket: &str,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let model = limit.scope.as_ref().and_then(|scope| scope.model.as_ref());
     let model_id = model_id(limit);
@@ -273,7 +273,7 @@ fn duration_for(group: Option<&str>) -> Option<i64> {
 fn extra_usage(
     extra: &ClaudeExtraUsage,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let draft = WindowDraft {
         provider: ProviderId::Claude,

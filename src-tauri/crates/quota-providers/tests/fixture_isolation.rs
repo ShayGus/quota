@@ -148,7 +148,7 @@ fn one_accounts_failure_leaves_its_siblings_correct() {
 fn a_passed_boundary_is_reported_and_detectable() {
     let adapter = FixtureAdapter::new();
     let reading = read(&adapter, FixtureProfile::StaleBoundary);
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     assert!(
         reading
             .windows

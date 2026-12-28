@@ -10,7 +10,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, Secret, SecretStore,
@@ -87,7 +87,7 @@ impl MinimaxAdapter {
         let profile = keyed::check_binding(binding, ProviderId::Minimax, key)?;
         let envelope = self.remains(key, &context).await?;
         let pool = decode::pool_id(ProviderId::Minimax, &profile);
-        let decoded = mapping::decode(envelope.buckets(), &pool, Utc::now())?;
+        let decoded = mapping::decode(envelope.buckets(), &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(identity(envelope.plan())))
     }
 }

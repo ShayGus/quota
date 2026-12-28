@@ -17,7 +17,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{ProviderError, SignInRenewal as Renewal};
 
 use crate::credentials::{self, process_lookup};
@@ -39,7 +39,7 @@ const WORK_FOLDER: &str = "quota-claude-renewal";
 /// the expiry in the credential file moved.
 pub(crate) async fn renew() -> Result<Renewal, ProviderError> {
     let before = credentials::claude_credential().await?;
-    if !before.expired(Utc::now()) {
+    if !before.expired(Timestamp::now()) {
         return Ok(Renewal::NotNeeded);
     }
     let lookup: Lookup<'_> = &process_lookup;

@@ -61,7 +61,7 @@ fn overview(accounts: Vec<AccountSnapshot>) -> AppSnapshot {
         schema_version: SNAPSHOT_SCHEMA_VERSION,
         app_instance_id: AppInstanceId::new("instance-90de").unwrap(),
         revision: 4,
-        generated_at: chrono::DateTime::UNIX_EPOCH,
+        generated_at: jiff::Timestamp::UNIX_EPOCH,
         monitoring_state: MonitoringState::Running,
         persistence_status: PersistenceStatus::Available,
         connections: Vec::new(),

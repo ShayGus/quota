@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-chrono = { workspace = true }
+jiff = { workspace = true }
 quota-domain = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true, features = ["derive"] }

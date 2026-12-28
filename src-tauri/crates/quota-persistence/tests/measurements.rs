@@ -14,14 +14,14 @@
 
 mod support;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::ids::{AccountId, DefinitionVersion, QuotaWindowId};
 use quota_domain::quota::measurement::{Measurement, UnavailableReason};
 use quota_persistence::SqliteRepositories;
 use support::TempDir;
 
 /// One fixed instant, so a fixture reading is reproducible.
-fn now() -> DateTime<Utc> {
+fn now() -> Timestamp {
     "2026-10-01T12:00:00Z".parse().unwrap()
 }
 

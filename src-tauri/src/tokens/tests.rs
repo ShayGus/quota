@@ -3,7 +3,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{DateTime, Local, TimeZone, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use quota_contracts::CommandError;
 use quota_contracts::tokens::{TokenFolder, TokenFolderState, TokenLogChoices};
 use quota_core::accounts::AccountRegistry;
@@ -17,14 +18,15 @@ use tokio::sync::RwLock;
 use super::{TokenParts, TokenService};
 
 /// Noon in this computer's zone, so an hour either way is the same local day.
-fn noon() -> DateTime<Utc> {
-    Local
-        .with_ymd_and_hms(2026, 12, 20, 12, 0, 0)
+fn noon() -> Timestamp {
+    jiff::civil::date(2026, 12, 20)
+        .at(12, 0, 0, 0)
+        .to_zoned_datetime(TimeZone::system())
         .unwrap()
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
-fn reply(id: &str, at: DateTime<Utc>, output: u64) -> String {
+fn reply(id: &str, at: Timestamp, output: u64) -> String {
     serde_json::json!({
         "type": "assistant", "sessionId": "s", "timestamp": at, "cwd": "/home/person/private",
         "message": {
@@ -152,7 +154,7 @@ async fn logs_count_once_and_only_while_they_are_turned_on() {
 async fn totals_stay_when_the_tool_deletes_the_log() {
     let fixture = Fixture::new().await;
     let logs = fixture.folder.path().join("logs");
-    let last_week = noon() - chrono::Duration::days(7);
+    let last_week = noon() - jiff::SignedDuration::from_hours(168);
     fixture.log("a.jsonl", &reply("0001", last_week, 10));
     fixture.choose(true, &[&logs]).await;
     fixture.service.count_logs().await;
@@ -175,7 +177,7 @@ async fn a_day_is_unknown_while_a_listed_folder_cannot_be_read() {
     let gone = fixture.folder.path().join("gone");
     fixture.log(
         "a.jsonl",
-        &reply("0001", noon() - chrono::Duration::days(7), 10),
+        &reply("0001", noon() - jiff::SignedDuration::from_hours(168), 10),
     );
     fixture.choose(true, &[&logs, &gone]).await;
     fixture.service.count_logs().await;

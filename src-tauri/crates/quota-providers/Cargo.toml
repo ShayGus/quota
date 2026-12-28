@@ -18,7 +18,7 @@ test-fixtures = []
 quota-core = { workspace = true }
 quota-domain = { workspace = true }
 async-trait = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 # Reads the Cursor app's sign-in from its SQLite state store, read-only.

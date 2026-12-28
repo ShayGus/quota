@@ -4,7 +4,7 @@
 //! is not a forecast: nothing here predicts when an allowance empties, and the
 //! unrounded percentage is what every comparison uses.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -109,11 +109,11 @@ pub struct RankingInput<'a> {
     /// Where the connection stands.
     pub connection_state: ConnectionState,
     /// The instant used to evaluate freshness and boundaries.
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
 }
 
 /// The lowest comparable remaining percentage among an account's windows.
-fn controlling_window(windows: &[QuotaWindow], now: DateTime<Utc>) -> Option<&QuotaWindow> {
+fn controlling_window(windows: &[QuotaWindow], now: Timestamp) -> Option<&QuotaWindow> {
     windows
         .iter()
         .filter(|window| {
@@ -175,7 +175,7 @@ pub fn rank_account(input: &RankingInput<'_>) -> AccountOrder {
 }
 
 /// The explicit reason a window set yields no comparable percentage.
-fn absence_reason(windows: &[QuotaWindow], now: DateTime<Utc>) -> UnrankedReason {
+fn absence_reason(windows: &[QuotaWindow], now: Timestamp) -> UnrankedReason {
     let applicable: Vec<_> = windows
         .iter()
         .filter(|w| w.metric_role.is_rankable())

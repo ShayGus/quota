@@ -13,15 +13,15 @@
     reason = "fixture reads must fail loudly when a decode is wrong"
 )]
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_domain::provider::ProviderId;
 use quota_domain::quota::measurement::{Measurement, UnavailableReason};
 use quota_domain::quota::units::CurrencyCode;
 use quota_domain::quota::window::{MetricRole, QuotaCategory};
 use quota_providers::decode_offline;
 
-fn received_at() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_789_000_000, 0).unwrap()
+fn received_at() -> Timestamp {
+    Timestamp::from_second(1_789_000_000).unwrap()
 }
 
 fn fixture(name: &str) -> String {
@@ -63,8 +63,8 @@ fn the_fixed_windows_keep_their_periods_and_durations() {
     .unwrap();
     let session = &reading.category(QuotaCategory::Session)[0];
     let weekly = &reading.category(QuotaCategory::Weekly)[0];
-    assert_eq!(session.duration, Some(Duration::seconds(18_000)));
-    assert_eq!(weekly.duration, Some(Duration::seconds(604_800)));
+    assert_eq!(session.duration, Some(SignedDuration::from_secs(18_000)));
+    assert_eq!(weekly.duration, Some(SignedDuration::from_secs(604_800)));
 }
 
 /// AC-13: a rolling source's boundary is a replenishment, not a full reset.
@@ -219,7 +219,7 @@ fn a_usable_limits_array_fills_the_slots_the_fixed_fields_left_empty() {
     );
     let session = reading.category(QuotaCategory::Session);
     assert_eq!(session.len(), 1);
-    assert_eq!(session[0].duration, Some(Duration::seconds(18_000)));
+    assert_eq!(session[0].duration, Some(SignedDuration::from_secs(18_000)));
     let weekly = reading.category(QuotaCategory::Weekly);
     assert_eq!(
         weekly.len(),
@@ -499,7 +499,7 @@ fn sonnet_and_product_windows_are_reported() {
         .find(|window| window.provider_bucket_id.as_deref() == Some("weekly-sonnet"))
         .expect("the Sonnet allowance exists");
     assert_eq!(sonnet.scope.label(), "Claude Sonnet");
-    assert_eq!(sonnet.duration, Some(Duration::seconds(604_800)));
+    assert_eq!(sonnet.duration, Some(SignedDuration::from_secs(604_800)));
 }
 
 /// Two entries for one scope are separated rather than one being dropped.

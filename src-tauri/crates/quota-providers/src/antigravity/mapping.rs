@@ -3,7 +3,7 @@
 //! Each group is an allowance of its own, shared by the models Google puts in
 //! it. None covers the whole account, so none is presented as the account's.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -28,7 +28,7 @@ const HOUR: i64 = 3600;
 pub(crate) fn decode(
     report: &Report,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let mut decoded = DecodedUsage::new();
     for group in report.groups() {
@@ -49,7 +49,7 @@ fn window(
     group: &Group,
     bucket: &Bucket,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<Option<QuotaWindow>, ProviderError> {
     let (category, seconds) = match bucket.window.as_deref() {
         Some("5h") => (QuotaCategory::Session, 5 * HOUR),
@@ -87,7 +87,7 @@ fn measured(draft: &WindowDraft<'_>, bucket: &Bucket) -> Result<QuotaWindow, Pro
         .reset_time
         .as_ref()
         .and_then(decode::reset_instant)
-        .filter(|at| *at > DateTime::UNIX_EPOCH);
+        .filter(|at| *at > Timestamp::UNIX_EPOCH);
     let Some(reported) = &bucket.remaining_fraction else {
         return draft.build(
             Measurement::Unavailable(UnavailableReason::NotReported),

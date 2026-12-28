@@ -30,14 +30,14 @@ Operating-system differences are confined to the platform modules and a few name
 
 ## Allowed dependency directions
 
-| Crate               | May depend on                                    | Must not depend on                                                              |
-| ------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------- |
-| `quota-domain`      | `serde`, `specta`, `chrono`, `uuid`, `thiserror` | Tauri, React, Tokio, any network client, any database driver                    |
-| `quota-core`        | `quota-domain`, Tokio, `tracing`, `serde`        | Tauri, any concrete provider adapter, any storage plugin, any UI transport type |
-| `quota-contracts`   | `quota-domain`, `serde`, `specta`                | business services, credential types, Tauri                                      |
-| `quota-providers`   | `quota-core` ports, `quota-domain`               | Tauri, React, the desktop host                                                  |
-| `quota-persistence` | `quota-core` ports, `quota-domain`, `sqlx`       | the renderer; runtime Tauri only behind the non-default `tauri-plugins` feature |
-| `quota-desktop`     | everything above                                 | — it is the outermost composition layer                                         |
+| Crate               | May depend on                                  | Must not depend on                                                              |
+| ------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------- |
+| `quota-domain`      | `serde`, `specta`, `jiff`, `uuid`, `thiserror` | Tauri, React, Tokio, any network client, any database driver                    |
+| `quota-core`        | `quota-domain`, Tokio, `tracing`, `serde`      | Tauri, any concrete provider adapter, any storage plugin, any UI transport type |
+| `quota-contracts`   | `quota-domain`, `serde`, `specta`              | business services, credential types, Tauri                                      |
+| `quota-providers`   | `quota-core` ports, `quota-domain`             | Tauri, React, the desktop host                                                  |
+| `quota-persistence` | `quota-core` ports, `quota-domain`, `sqlx`     | the renderer; runtime Tauri only behind the non-default `tauri-plugins` feature |
+| `quota-desktop`     | everything above                               | — it is the outermost composition layer                                         |
 
 The graph is acyclic. Adapters implement interfaces the core declares; the core never
 imports an adapter. `cargo xtask check-architecture` enforces the two edges that matter

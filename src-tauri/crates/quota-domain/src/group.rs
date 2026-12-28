@@ -171,7 +171,7 @@ fn total_spend(members: &[&AccountSnapshot]) -> Option<KeySpend> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
+    use jiff::Timestamp;
 
     use super::*;
     use crate::account::{ConnectionState, FetchState};
@@ -180,8 +180,8 @@ mod tests {
     use crate::quota::units::CurrencyCode;
     use crate::ranking::{AccountOrder, UnrankedOrder, UnrankedReason};
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, 9, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> Timestamp {
+        format!("2026-10-09T{hour:02}:00:00Z").parse().unwrap()
     }
 
     fn group(id: &str) -> AccountGroup {

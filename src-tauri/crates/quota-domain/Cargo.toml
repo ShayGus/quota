@@ -9,11 +9,11 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
-chrono = { workspace = true }
+jiff = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
-specta = { workspace = true, features = ["chrono", "derive"] }
+specta = { workspace = true, features = ["derive"] }
 
 [dev-dependencies]
 proptest = { workspace = true }

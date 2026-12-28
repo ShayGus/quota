@@ -1,6 +1,6 @@
 //! A quota window: one allowance for one scope over one period.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -85,7 +85,8 @@ pub enum BoundaryKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct Boundary {
     /// The boundary instant, in UTC.
-    pub at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub at: Timestamp,
     /// What the boundary means.
     pub kind: BoundaryKind,
 }
@@ -178,7 +179,8 @@ pub struct QuotaWindow {
     /// What the period actually means.
     pub semantics: WindowSemantics,
     /// The reported duration, when the source gave one. Never decides semantics.
-    pub duration: Option<Duration>,
+    #[specta(type = Option<String>)]
+    pub duration: Option<SignedDuration>,
     /// Whether this is included quota, an extra-spend cap, or a balance.
     pub metric_role: MetricRole,
     /// How strongly the provider enforces the limit.
@@ -186,15 +188,19 @@ pub struct QuotaWindow {
     /// The normalised reading.
     pub measurement: Measurement,
     /// When the current period started, when known.
-    pub period_started_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub period_started_at: Option<Timestamp>,
     /// When the allowance changes, when known.
     pub boundary: Option<Boundary>,
     /// When the provider says it observed the value.
-    pub observed_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub observed_at: Option<Timestamp>,
     /// When this process received it.
-    pub received_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub received_at: Timestamp,
     /// After this instant the reading is stale, when the source defines one.
-    pub valid_until: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub valid_until: Option<Timestamp>,
     /// Where the reading came from.
     pub source: SourceKind,
     /// Whether every applicable field arrived.
@@ -208,13 +214,13 @@ pub struct QuotaWindow {
 impl QuotaWindow {
     /// Whether the boundary has passed, so the current-period claim no longer holds.
     #[must_use]
-    pub fn boundary_has_passed(&self, now: DateTime<Utc>) -> bool {
+    pub fn boundary_has_passed(&self, now: Timestamp) -> bool {
         self.boundary.is_some_and(|boundary| boundary.at <= now)
     }
 
     /// Whether the reading is past its freshness deadline.
     #[must_use]
-    pub fn is_stale_at(&self, now: DateTime<Utc>) -> bool {
+    pub fn is_stale_at(&self, now: Timestamp) -> bool {
         self.valid_until.is_some_and(|deadline| deadline <= now)
     }
 }
@@ -241,7 +247,7 @@ mod tests {
             period_started_at: None,
             boundary,
             observed_at: None,
-            received_at: DateTime::UNIX_EPOCH,
+            received_at: Timestamp::UNIX_EPOCH,
             valid_until: None,
             source: SourceKind::DocumentedApi,
             completeness: Completeness::Complete,
@@ -262,22 +268,25 @@ mod tests {
 
     #[test]
     fn boundary_expiry_is_detected_without_refilling() {
-        let now = DateTime::UNIX_EPOCH + Duration::hours(6);
+        let now = Timestamp::UNIX_EPOCH + SignedDuration::from_hours(6);
         let due = Boundary {
             at: now,
             kind: BoundaryKind::FullReset,
         };
         assert!(window(percent(80.0), Some(due)).boundary_has_passed(now));
-        assert!(!window(percent(80.0), Some(due)).boundary_has_passed(now - Duration::hours(1)));
+        assert!(
+            !window(percent(80.0), Some(due))
+                .boundary_has_passed(now - SignedDuration::from_hours(1))
+        );
         assert!(!window(percent(80.0), None).boundary_has_passed(now));
     }
 
     #[test]
     fn staleness_uses_the_source_freshness_deadline() {
-        let now = DateTime::UNIX_EPOCH + Duration::hours(2);
+        let now = Timestamp::UNIX_EPOCH + SignedDuration::from_hours(2);
         let mut value = window(percent(50.0), None);
         assert!(!value.is_stale_at(now));
-        value.valid_until = Some(now - Duration::minutes(1));
+        value.valid_until = Some(now - SignedDuration::from_mins(1));
         assert!(value.is_stale_at(now));
     }
 

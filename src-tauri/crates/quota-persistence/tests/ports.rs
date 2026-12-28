@@ -287,8 +287,8 @@ async fn read_timestamps_survive_reopening_the_database() {
         .next()
         .unwrap();
     let dispatched = at(1);
-    let completed = dispatched + chrono::Duration::seconds(3);
-    let next = completed + chrono::Duration::seconds(300);
+    let completed = dispatched + jiff::SignedDuration::from_secs(3);
+    let next = completed + jiff::SignedDuration::from_secs(300);
     for (state, attempted_at, succeeded_at, next_at) in [
         (
             FetchState::Idle,

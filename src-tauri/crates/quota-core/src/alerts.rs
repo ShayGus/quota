@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use quota_domain::ids::{AccountId, DefinitionVersion, QuotaPoolId, QuotaWindowId};
 use quota_domain::percent::Percent;
@@ -130,7 +130,7 @@ pub struct Crossing {
     /// The unrounded remaining value at the crossing.
     pub remaining_percent: Percent,
     /// When the crossing happened.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// The episode key, so aliases of one shared pool do not double-notify.
     pub key: AlertKey,
 }
@@ -173,7 +173,7 @@ pub fn evaluate(
     windows: &[QuotaWindow],
     previous: &PreviousReadings,
     thresholds: &AlertThresholds,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<Crossing> {
     windows
         .iter()
@@ -241,7 +241,7 @@ mod tests {
             period_started_at: None,
             boundary: None,
             observed_at: None,
-            received_at: DateTime::UNIX_EPOCH,
+            received_at: Timestamp::UNIX_EPOCH,
             valid_until: None,
             source: SourceKind::DocumentedApi,
             completeness: Completeness::Complete,
@@ -336,7 +336,7 @@ mod tests {
             )],
             &previous(&[("w", 30.0)]),
             &thresholds,
-            DateTime::UNIX_EPOCH,
+            Timestamp::UNIX_EPOCH,
         );
         assert_eq!(crossings.len(), 1);
         assert_eq!(crossings[0].level, AlertLevel::Critical);
@@ -357,7 +357,7 @@ mod tests {
             )],
             &PreviousReadings::default(),
             &thresholds,
-            DateTime::UNIX_EPOCH,
+            Timestamp::UNIX_EPOCH,
         );
         assert!(crossings.is_empty());
     }
@@ -371,7 +371,7 @@ mod tests {
             &[fixture_window("cap", Some(0.0), MetricRole::ExtraSpendCap)],
             &previous(&[("cap", 30.0)]),
             &thresholds,
-            DateTime::UNIX_EPOCH,
+            Timestamp::UNIX_EPOCH,
         );
         assert!(crossings.is_empty());
     }

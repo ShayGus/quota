@@ -4,7 +4,7 @@
 //! of every session resumed or forked from it. Its message identity is the same
 //! in all of them, so that is what it is counted by.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::tokens::TokenCounts;
 use serde::Deserialize;
 
@@ -19,7 +19,7 @@ const NOT_A_MODEL: &str = "<synthetic>";
 
 #[derive(Deserialize)]
 struct Reply {
-    timestamp: Option<DateTime<Utc>>,
+    timestamp: Option<Timestamp>,
     #[serde(rename = "requestId")]
     request_id: Option<String>,
     #[serde(rename = "sessionId")]
@@ -30,7 +30,7 @@ struct Reply {
 /// A sub-agent's reply, repeated inside its parent's progress line.
 #[derive(Deserialize)]
 struct Progress {
-    timestamp: Option<DateTime<Utc>>,
+    timestamp: Option<Timestamp>,
     #[serde(rename = "sessionId")]
     session_id: Option<String>,
     data: ProgressData,
@@ -117,7 +117,13 @@ fn count(reply: Reply, found: &mut Vec<LogRecord>) {
         }
         let request = reply.request_id.as_deref().unwrap_or_default();
         let session = reply.session_id.as_deref().unwrap_or_default();
-        hashed(&[&id, step, request, session, &at.to_rfc3339()])
+        hashed(&[
+            &id,
+            step,
+            request,
+            session,
+            &quota_domain::instant::offset_text(at),
+        ])
     };
     let mut add = |step: &str, model: Option<String>, counts: Counts| {
         let counts = TokenCounts::from(counts);

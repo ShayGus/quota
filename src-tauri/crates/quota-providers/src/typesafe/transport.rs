@@ -10,7 +10,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use reqwest::redirect::Policy;
 
@@ -36,7 +36,7 @@ pub(crate) struct TextReply {
     /// Whether a bot-protection layer said it challenged the request.
     pub(crate) mitigated: bool,
     /// The provider's own retry deadline, when it sent one.
-    pub(crate) retry_after: Option<DateTime<Utc>>,
+    pub(crate) retry_after: Option<Timestamp>,
     /// The cookies the answer set or cleared, as `Set-Cookie` values.
     pub(crate) set_cookies: Vec<String>,
     /// The body, as text.
@@ -83,8 +83,8 @@ pub(crate) async fn send(builder: reqwest::RequestBuilder) -> Result<TextReply, 
         .get(reqwest::header::RETRY_AFTER)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<i64>().ok())
-        .and_then(|seconds| chrono::Duration::try_seconds(seconds.max(0)))
-        .and_then(|delay| Utc::now().checked_add_signed(delay));
+        .map(|seconds| jiff::SignedDuration::from_secs(seconds.max(0)))
+        .and_then(|delay| Timestamp::now().checked_add(delay).ok());
     let set_cookies = headers
         .get_all(reqwest::header::SET_COOKIE)
         .iter()

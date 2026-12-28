@@ -14,7 +14,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DeviceAuthorization, DevicePoll, DiscoveredAccount, FetchOutcome,
     ProviderAdapter, ProviderError, ProviderFuture, ReadContext, Secret, SecretStore,
@@ -202,7 +202,7 @@ impl GrokAdapter {
         };
         let seed = user.sub.clone().unwrap_or_else(|| "grok".to_owned());
         let pool = decode::pool_id(ProviderId::Grok, &seed);
-        let decoded = mapping::decode(weekly.as_ref(), monthly.as_ref(), &pool, Utc::now())?;
+        let decoded = mapping::decode(weekly.as_ref(), monthly.as_ref(), &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(identity(&user)))
     }
 

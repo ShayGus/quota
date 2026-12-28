@@ -14,7 +14,7 @@ mod tests;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext,
@@ -160,7 +160,7 @@ impl CodexAdapter {
                 detail: "the payload belongs to another account".to_owned(),
             }));
         }
-        mapping::decode(&envelope, pool, Utc::now()).map_err(accepted)
+        mapping::decode(&envelope, pool, Timestamp::now()).map_err(accepted)
     }
     /// Performs one read at the credential, HTTP, and decoding boundary.
     ///

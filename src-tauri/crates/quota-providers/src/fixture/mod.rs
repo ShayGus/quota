@@ -16,7 +16,7 @@ pub use windows::{fixture_binding, fixture_context};
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, QuotaRead, ReadContext,
@@ -259,7 +259,7 @@ impl ProviderAdapter for FixtureAdapter {
             .and_then(|profile| Self::verify(profile, binding).map(|()| profile));
         Box::pin(async move {
             let profile = resolved?;
-            let received_at = Utc::now();
+            let received_at = Timestamp::now();
             let pool = Self::pool_for(profile);
             Ok(FetchOutcome::Complete(QuotaRead {
                 identity: identity(profile),
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn each_profile_reports_its_own_pool_and_windows() {
-        let received_at = Utc::now();
+        let received_at = Timestamp::now();
         for profile in FixtureProfile::ALL {
             let pool = FixtureAdapter::pool_for(profile);
             let windows = windows(profile, &pool, received_at).expect("the fixture is total");
@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn the_monthly_exhausted_profile_keeps_a_healthy_session() {
         let pool = FixtureAdapter::pool_for(FixtureProfile::MonthlyExhausted);
-        let windows = windows(FixtureProfile::MonthlyExhausted, &pool, Utc::now())
+        let windows = windows(FixtureProfile::MonthlyExhausted, &pool, Timestamp::now())
             .expect("the fixture is total");
         let session = windows
             .iter()
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn the_native_unit_profile_never_invents_a_percentage() {
         let pool = FixtureAdapter::pool_for(FixtureProfile::NativeUnitsOnly);
-        let windows = windows(FixtureProfile::NativeUnitsOnly, &pool, Utc::now())
+        let windows = windows(FixtureProfile::NativeUnitsOnly, &pool, Timestamp::now())
             .expect("the fixture is total");
         assert!(
             windows
@@ -342,8 +342,8 @@ mod tests {
     #[test]
     fn the_unlimited_profile_is_not_a_full_percentage() {
         let pool = FixtureAdapter::pool_for(FixtureProfile::Unlimited);
-        let windows =
-            windows(FixtureProfile::Unlimited, &pool, Utc::now()).expect("the fixture is total");
+        let windows = windows(FixtureProfile::Unlimited, &pool, Timestamp::now())
+            .expect("the fixture is total");
         assert!(
             windows
                 .iter()
@@ -354,12 +354,12 @@ mod tests {
     #[test]
     fn the_stale_boundary_profile_reports_a_passed_boundary() {
         let pool = FixtureAdapter::pool_for(FixtureProfile::StaleBoundary);
-        let windows = windows(FixtureProfile::StaleBoundary, &pool, Utc::now())
+        let windows = windows(FixtureProfile::StaleBoundary, &pool, Timestamp::now())
             .expect("the fixture is total");
         assert!(
             windows
                 .iter()
-                .any(|window| window.boundary_has_passed(Utc::now()))
+                .any(|window| window.boundary_has_passed(Timestamp::now()))
         );
     }
 

@@ -8,7 +8,7 @@
 //! limit is a spend cap and takes no part in the ranking. A key with no limit is
 //! reported as unlimited, never as a zero.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::balance::{BalanceReading, KeySpend, PeriodSpend};
 use quota_domain::ids::QuotaPoolId;
@@ -36,7 +36,7 @@ pub(crate) fn decode(
     key: &KeyData,
     credits: Option<&CreditsData>,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let mut decoded = DecodedUsage::new();
     if let Some(credits) = credits {
@@ -98,7 +98,7 @@ fn key_spend(key: &KeyData) -> Result<Option<KeySpend>, ProviderError> {
 fn credit_window(
     credits: &CreditsData,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let draft = WindowDraft {
         provider: ProviderId::Openrouter,
@@ -131,7 +131,7 @@ fn credit_window(
 fn key_window(
     key: &KeyData,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let (category, semantics) = match key.limit_reset.as_deref() {
         Some("daily") => (QuotaCategory::Daily, WindowSemantics::CalendarCycle),
@@ -224,7 +224,7 @@ mod tests {
 
     fn decoded(key: &KeyData, credits: Option<&CreditsData>) -> DecodedUsage {
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let received_at = DateTime::from_timestamp(1_700_000_000, 0).expect("an instant");
+        let received_at = Timestamp::from_second(1_700_000_000).expect("an instant");
         decode(key, credits, &pool, received_at).expect("the answer decodes")
     }
 

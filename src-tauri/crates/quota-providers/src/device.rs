@@ -6,7 +6,7 @@
 //! Quota itself when the provider issues a refresh token. A verification page
 //! is opened only when it is HTTPS on one of the provider's own hosts.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_core::ports::{DeviceAuthorization, DevicePoll, ProviderError, Secret};
 use serde::{Deserialize, Serialize};
 
@@ -45,7 +45,7 @@ pub(crate) struct StoredToken {
     pub(crate) refresh_token: Option<String>,
     /// When the access token expires, when the provider said.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) expires_at: Option<DateTime<Utc>>,
+    pub(crate) expires_at: Option<Timestamp>,
 }
 
 impl StoredToken {
@@ -65,8 +65,9 @@ impl StoredToken {
 
     /// Whether the access token expires within the next minute.
     pub(crate) fn expiring(&self) -> bool {
-        self.expires_at
-            .is_some_and(|expires_at| expires_at <= Utc::now() + Duration::seconds(60))
+        self.expires_at.is_some_and(|expires_at| {
+            expires_at <= Timestamp::now() + SignedDuration::from_secs(60)
+        })
     }
 }
 
@@ -122,8 +123,10 @@ impl DeviceClient<'_> {
             verification_uri_complete: complete,
             device_code: Secret::new(answer.device_code.ok_or_else(refused)?),
             interval_seconds: answer.interval.unwrap_or(5).max(MIN_INTERVAL_SECONDS),
-            expires_at: Utc::now()
-                + Duration::seconds(answer.expires_in.unwrap_or(600).clamp(60, MAX_WAIT_SECONDS)),
+            expires_at: Timestamp::now()
+                + SignedDuration::from_secs(
+                    answer.expires_in.unwrap_or(600).clamp(60, MAX_WAIT_SECONDS),
+                ),
         })
     }
 
@@ -133,7 +136,7 @@ impl DeviceClient<'_> {
         http: &ProviderHttp,
         authorization: &DeviceAuthorization,
     ) -> Result<DevicePoll, ProviderError> {
-        if Utc::now() >= authorization.expires_at {
+        if Timestamp::now() >= authorization.expires_at {
             return Ok(DevicePoll::Expired);
         }
         let form = [
@@ -236,7 +239,7 @@ fn granted(answer: Answer) -> Result<StoredToken, ProviderError> {
         expires_at: answer
             .expires_in
             .filter(|seconds| *seconds > 0)
-            .map(|seconds| Utc::now() + Duration::seconds(seconds)),
+            .map(|seconds| Timestamp::now() + SignedDuration::from_secs(seconds)),
     })
 }
 
@@ -297,7 +300,7 @@ mod tests {
             verification_uri_complete: None,
             device_code: Secret::new("device".to_owned()),
             interval_seconds: 5,
-            expires_at: Utc::now() + Duration::seconds(600),
+            expires_at: Timestamp::now() + SignedDuration::from_secs(600),
         };
         let mut seen = Vec::new();
         for _ in answers {
@@ -339,7 +342,7 @@ mod tests {
         let token = StoredToken {
             access_token: "access".to_owned(),
             refresh_token: Some("refresh".to_owned()),
-            expires_at: Some(Utc::now() + Duration::seconds(30)),
+            expires_at: Some(Timestamp::now() + SignedDuration::from_secs(30)),
         };
         let kept = StoredToken::parse(&token.to_secret().expect("kept")).expect("read");
         assert_eq!(kept.access_token, "access");

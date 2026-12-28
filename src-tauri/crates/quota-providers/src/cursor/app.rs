@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::str::FromStr;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{ProviderError, Secret};
 use sqlx::ConnectOptions;
 use sqlx::sqlite::SqliteConnectOptions;
@@ -43,7 +43,7 @@ pub(crate) async fn sign_in() -> Result<AppSignIn, ProviderError> {
     let token = read_token(&path).await?;
     let expired = jwt::claim(&token, "exp")
         .and_then(|value| value.as_i64())
-        .is_some_and(|expires| expires <= Utc::now().timestamp());
+        .is_some_and(|expires| expires <= Timestamp::now().as_second());
     if expired {
         return Err(ProviderError::Authentication);
     }

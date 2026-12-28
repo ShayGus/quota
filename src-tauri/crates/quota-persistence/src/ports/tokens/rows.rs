@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use quota_core::ports::{FileMark, LogFolder, StoredAccountTokens};
 use quota_domain::ids::AccountId;
 use quota_domain::tokens::{AccountTokens, DayTokens, TokenCounts, TokenLogSource};
@@ -82,7 +82,7 @@ fn count(row: &SqliteRow, column: &str, table: &'static str) -> PersistenceResul
         .transpose()
 }
 
-fn day(text: &str, table: &'static str) -> PersistenceResult<NaiveDate> {
+fn day(text: &str, table: &'static str) -> PersistenceResult<Date> {
     text.parse()
         .map_err(|_| rejected(table, "a day is not a date"))
 }

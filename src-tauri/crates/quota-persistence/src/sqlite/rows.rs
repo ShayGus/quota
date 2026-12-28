@@ -4,7 +4,7 @@
 //! build's vocabulary becomes a [`PersistenceError::RowRejected`] instead of a
 //! guess.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::account::VerifiedIdentity;
 use quota_domain::provider::ProviderId;
 use sqlx::Row;
@@ -161,7 +161,7 @@ fn instant(
     row: &sqlx::sqlite::SqliteRow,
     column: &'static str,
     table: &'static str,
-) -> PersistenceResult<Option<DateTime<Utc>>> {
+) -> PersistenceResult<Option<Timestamp>> {
     match row.try_get::<Option<String>, _>(column).table(table)? {
         Some(text) => codec::parse_instant(&text, table).map(Some),
         None => Ok(None),

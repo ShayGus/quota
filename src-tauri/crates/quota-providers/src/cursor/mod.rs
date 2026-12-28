@@ -10,7 +10,7 @@ pub(crate) mod app;
 pub(crate) mod mapping;
 pub(crate) mod wire;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext,
@@ -95,7 +95,7 @@ impl CursorAdapter {
             .await
             .unwrap_or_default();
         let pool = decode::pool_id(ProviderId::Cursor, &sign_in.user_id);
-        let decoded = mapping::decode(&summary, &pool, Utc::now())?;
+        let decoded = mapping::decode(&summary, &pool, Timestamp::now())?;
         let plan = decoded.plan_label.clone();
         Ok(decoded.into_outcome(identity(&me, plan)))
     }

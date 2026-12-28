@@ -58,7 +58,7 @@ quota-core = { workspace = true }
 quota-domain = { workspace = true }
 quota-persistence = { workspace = true, features = ["tauri-plugins"] }
 quota-providers = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 if-addrs = "0.16.0"
 serde = { workspace = true }
 semver = { workspace = true }
@@ -175,7 +175,14 @@ quota-domain = { path = "crates/quota-domain" }
 quota-persistence = { path = "crates/quota-persistence" }
 quota-providers = { path = "crates/quota-providers" }
 
-chrono = { version = "0.4.45", default-features = false, features = ["clock", "serde", "std"] }
+jiff = { version = "1.1.1", default-features = false, features = [
+  "serde",
+  "std",
+  "tz-fat",
+  "tz-system",
+  "tzdb-bundle-platform",
+  "tzdb-zoneinfo",
+] }
 proptest = "1.11.0"
 ring = { version = "0.17.14", default-features = false }
 serde = { version = "1.0.229", features = ["derive"] }

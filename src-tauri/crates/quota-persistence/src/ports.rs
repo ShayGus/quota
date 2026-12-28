@@ -11,7 +11,7 @@ pub mod preferences;
 pub mod tokens;
 use crate::sqlite::{BackoffRecord, SqliteRepositories};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::{BackoffRepository as BackoffPort, BackoffState, RepositoryError};
 use quota_domain::polling::LimitScope;
 
@@ -112,7 +112,7 @@ impl SqliteRateLimitProbe {
     pub async fn is_waiting(
         &self,
         scope: &LimitScope,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<bool, RepositoryError> {
         self.inner
             .backoff()

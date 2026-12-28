@@ -463,7 +463,7 @@ mod tests {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
             app_instance_id: AppInstanceId::new("i").unwrap(),
             revision: 1,
-            generated_at: chrono::DateTime::UNIX_EPOCH,
+            generated_at: jiff::Timestamp::UNIX_EPOCH,
             monitoring_state: monitoring,
             persistence_status: PersistenceStatus::Available,
             connections: Vec::new(),

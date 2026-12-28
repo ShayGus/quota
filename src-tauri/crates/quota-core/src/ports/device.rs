@@ -5,7 +5,7 @@
 //! and Quota polls until the provider grants a token. The token is then a
 //! credential Quota owns, held and stored exactly like a pasted key.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use super::Secret;
 
@@ -24,7 +24,7 @@ pub struct DeviceAuthorization {
     /// How long to wait between polls, in seconds.
     pub interval_seconds: u64,
     /// When the code stops working.
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 /// What one poll found.

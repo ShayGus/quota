@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::clock::Clock;
 use quota_core::ports::{ProviderError, SignInRenewal};
 use quota_domain::account::ConnectionState;
@@ -26,11 +26,11 @@ use super::{MonitoringRuntime, RefreshReason};
 pub(super) const WATCH_INTERVAL: Duration = Duration::from_secs(10);
 
 /// The shortest gap between two renewals of one provider's sign-in.
-const RENEWAL_SPACING: chrono::Duration = chrono::Duration::minutes(15);
+const RENEWAL_SPACING: jiff::SignedDuration = jiff::SignedDuration::from_mins(15);
 
 /// The gap after a renewal that did not move the sign-in, or could not run:
 /// trying again soon would only repeat it.
-const FRUITLESS_SPACING: chrono::Duration = chrono::Duration::hours(6);
+const FRUITLESS_SPACING: jiff::SignedDuration = jiff::SignedDuration::from_hours(6);
 
 /// What one watched file looked like: when it was last written, and its size.
 type Stamp = Option<(SystemTime, u64)>;
@@ -49,7 +49,7 @@ pub(super) struct SignInWatch {
 #[derive(Clone, Copy, Debug)]
 struct Renewal {
     /// No renewal starts before this.
-    not_before: DateTime<Utc>,
+    not_before: Timestamp,
     /// A renewal is running now.
     running: bool,
 }
@@ -184,12 +184,12 @@ async fn start_renewal(
 
 /// Whether a renewal may start now: none is running, and the gap the last one
 /// earned has passed.
-fn renewal_due(last: Option<&Renewal>, now: DateTime<Utc>) -> bool {
+fn renewal_due(last: Option<&Renewal>, now: Timestamp) -> bool {
     last.is_none_or(|renewal| !renewal.running && renewal.not_before <= now)
 }
 
 /// The gap a renewal's outcome earns before the next one.
-fn spacing_after(outcome: &Result<SignInRenewal, ProviderError>) -> chrono::Duration {
+fn spacing_after(outcome: &Result<SignInRenewal, ProviderError>) -> jiff::SignedDuration {
     match outcome {
         Ok(SignInRenewal::Renewed | SignInRenewal::NotNeeded) | Err(_) => RENEWAL_SPACING,
         Ok(SignInRenewal::Unchanged | SignInRenewal::Unavailable) => FRUITLESS_SPACING,
@@ -200,8 +200,8 @@ fn spacing_after(outcome: &Result<SignInRenewal, ProviderError>) -> chrono::Dura
 mod tests {
     use super::*;
 
-    fn at(minutes: i64) -> DateTime<Utc> {
-        DateTime::UNIX_EPOCH + chrono::Duration::minutes(minutes)
+    fn at(minutes: i64) -> Timestamp {
+        Timestamp::UNIX_EPOCH + jiff::SignedDuration::from_mins(minutes)
     }
 
     #[test]

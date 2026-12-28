@@ -4,7 +4,9 @@
 //! read it. A key that belongs to one workspace reads that workspace alone, and
 //! the answer does not say which kind of key asked, so the person does.
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::Offset;
 use quota_core::ports::ProviderError;
 use quota_domain::tokens::{AccountTokens, DayTokens, TokenCounts, TokenScope};
 use serde::Deserialize;
@@ -47,7 +49,7 @@ impl Row {
 pub(super) fn decode(
     body: serde_json::Value,
     scope: TokenScope,
-    asked_at: DateTime<Utc>,
+    asked_at: Timestamp,
 ) -> Result<AccountTokens, ProviderError> {
     let unsupported = || ProviderError::UnsupportedSchema {
         detail: "the payload did not match the supported OpenRouter activity shape".to_owned(),
@@ -56,7 +58,7 @@ pub(super) fn decode(
     let mut days: Vec<DayTokens> = Vec::new();
     for row in answer.data {
         // A day, or a day with a midnight after it.
-        let day: NaiveDate = row
+        let day: Date = row
             .date
             .get(..10)
             .and_then(|day| day.parse().ok())
@@ -75,10 +77,10 @@ pub(super) fn decode(
             }),
         }
     }
-    let today = asked_at.date_naive();
+    let today = Offset::UTC.to_datetime(asked_at).date();
     Ok(AccountTokens {
         scope,
-        through: today.checked_sub_days(Days::new(1)).unwrap_or(today),
+        through: today.yesterday().unwrap_or(today),
         lifetime: None,
         days,
     })
@@ -88,7 +90,7 @@ pub(super) fn decode(
 mod tests {
     use super::*;
 
-    fn asked_at() -> DateTime<Utc> {
+    fn asked_at() -> Timestamp {
         "2026-12-24T09:00:00Z".parse().expect("a time")
     }
 
