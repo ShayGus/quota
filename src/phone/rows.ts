@@ -119,11 +119,34 @@ export function phoneRows(
   now: number,
 ): readonly PhoneRow[] {
   const providers = items.map(providerOf);
-  return items.map((item) => {
-    const providerId = providerOf(item);
-    const twin = providers.filter((other) => other === providerId).length > 1;
-    return rowOf(item, providerId, twin, now);
-  });
+  return (
+    items
+      .map((item) => {
+        const providerId = providerOf(item);
+        const twin = providers.filter((other) => other === providerId).length > 1;
+        return rowOf(item, providerId, twin, now);
+      })
+      // With no limit and nothing wrong, a row would have nothing to say.
+      .filter(({ blocks, status }) => blocks.length > 0 || status !== null)
+  );
+}
+
+/** Whether a limit has a reading, even one that is last known or being verified. */
+export function isReported(
+  account: AccountSnapshot,
+  window: QuotaWindow,
+  now: number,
+): boolean {
+  return windowView(account, window, now) !== "unavailable";
+}
+
+/** Whether a key has something to show: a reading, a problem, or no limit at all. */
+export function isKeyReported({ account }: GroupKey, now: number): boolean {
+  const limit = keyLimitOf(account);
+  const { problem, windowId } = keyReading(account, now);
+  return (
+    problem || windowId === null || limit === null || isReported(account, limit, now)
+  );
 }
 
 function providerOf(item: OverviewItem): ProviderId {
@@ -152,7 +175,7 @@ function rowOf(
   const shown = [
     ...readings,
     ...keys
-      .filter(({ account }) => account.group?.key_shown !== false)
+      .filter((key) => key.account.group?.key_shown !== false && isKeyReported(key, now))
       .map((key) => keyLimit(key, now)),
   ];
   const own = item.kind === "group" ? item.group.name : item.entry.account.nickname;
@@ -209,10 +232,10 @@ interface Reading {
   readonly percentText: string;
 }
 
-/** Every limit of an account: its own, then each model's, then the others. */
+/** Every limit of an account that has a reading: its own, then each model's, then the others. */
 function accountReadings(account: AccountSnapshot, now: number): readonly Reading[] {
   const { main, extra } = cardWindows(account);
-  const all = [...main, ...extra];
+  const all = [...main, ...extra].filter((window) => isReported(account, window, now));
   const models = all.filter(isModelLimit);
   const names = [...new Set(models.map(({ scope }) => scope.label))];
   const ordered = [

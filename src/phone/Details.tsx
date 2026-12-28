@@ -21,7 +21,7 @@ import { isPrepaidBalance, runwayLine } from "../shared/format/balance";
 import { groupSpendLine } from "../shared/format/group";
 import { providerLabel } from "../shared/format/provider";
 import { ProviderMark } from "../shared/ui/ProviderMark";
-import { groupKeys, totalOf } from "./rows";
+import { groupKeys, isKeyReported, isReported, totalOf } from "./rows";
 import { Sheet } from "./Sheet";
 import { UsageLink } from "./UsageLink";
 
@@ -49,6 +49,7 @@ export function Details({
         ? groupStatus(account, keys, now)
         : statusOf(account, now);
   const shown = keys.filter(({ account: key }) => key.group?.key_shown !== false);
+  const reported = shown.filter((key) => isKeyReported(key, now));
   const spend =
     item.kind === "group" && item.group.spend_shown ? groupSpendLine(item.group) : null;
   return (
@@ -91,11 +92,11 @@ export function Details({
         <Readings account={account} now={now} quiet={item.kind === "group"} />
       )}
       {spend === null ? null : <p>{spend}</p>}
-      {shown.length === 0 ? null : (
+      {reported.length === 0 ? null : (
         <>
-          <h3>{shown.length === 1 ? "Key" : "Keys"}, spend limit</h3>
+          <h3>{reported.length === 1 ? "Key" : "Keys"}, spend limit</h3>
           <dl>
-            {shown.map((key) => (
+            {reported.map((key) => (
               <KeyLine key={key.account.account_id} item={key} now={now} />
             ))}
           </dl>
@@ -136,7 +137,9 @@ function Readings({
       </p>
     );
   }
-  const { main, extra } = cardWindows(account);
+  const windows = cardWindows(account);
+  const main = windows.main.filter((window) => isReported(account, window, now));
+  const extra = windows.extra.filter((window) => isReported(account, window, now));
   const note = cardNote(account, main);
   return (
     <>

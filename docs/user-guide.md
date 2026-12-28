@@ -419,13 +419,14 @@ network the computer is on and on Tailscale. It never answers at a public addres
 that, only the computer itself can open it. To use a second address on the same phone,
 pair it there too.
 
-Each account is one row, with what is left of its limits and when they reset. Tap a row
-for everything Quota knows of the account, and tap the tokens used for every count in
-full. The page picks the largest layout that fits your phone and its text size without
-scrolling. When there are too many accounts, the tokens used fold into one row first, and
-then a row at the end says how many more accounts there are, with the lowest share left
-among them. Tap it for the next page. Only an account that is taller than the screen by
-itself, with very large text, makes the page scroll.
+Each account is one row, with what is left of its limits and when they reset. A limit
+without a reading is left out, and so is an account with no limit and no warning to show.
+Tap a row for everything Quota knows of the account, and tap the tokens used for every
+count in full. The page picks the largest layout that fits your phone and its text size
+without scrolling. When there are too many accounts, the tokens used fold into one row
+first, and then a row at the end says how many more accounts there are, with the lowest
+share left among them. Tap it for the next page. Only an account that is taller than the
+screen by itself, with very large text, makes the page scroll.
 
 **To open it like an app**, add the page to your phone's home screen. Chrome on Android
 installs it as an app, without the browser around it, only from an `https://` address of
