@@ -38,7 +38,8 @@ pub(crate) async fn sweep_absent_windows(
     let statement = format!(
         "DELETE FROM latest_measurements WHERE account_id = ? AND window_id NOT IN ({placeholders})"
     );
-    let mut query = sqlx::query(&statement).bind(account_id.as_str());
+    // Only `?` marks are formatted in; every value is bound.
+    let mut query = sqlx::query(sqlx::AssertSqlSafe(statement)).bind(account_id.as_str());
     for window in reported {
         query = query.bind(window.id.as_str());
     }

@@ -114,7 +114,7 @@ mod tests {
         assert_eq!(clock.now(), start);
         clock.advance(Duration::minutes(5));
         assert_eq!(clock.now(), start + Duration::minutes(5));
-        assert_eq!(clock.elapsed(), StdDuration::from_secs(300));
+        assert_eq!(clock.elapsed(), StdDuration::from_mins(5));
     }
 
     #[test]

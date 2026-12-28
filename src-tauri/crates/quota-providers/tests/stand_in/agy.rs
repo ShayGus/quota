@@ -56,7 +56,7 @@ fn usage(program: &Path, folder: &Path) -> ExitCode {
         append(&folder.join("turns"), "out ");
     }
     if folder.join("never-answers").exists() {
-        std::thread::sleep(Duration::from_secs(600));
+        std::thread::sleep(Duration::from_mins(10));
     }
     let signed_in_here = home().join(".gemini/antigravity-cli/antigravity-oauth-token");
     if folder.join("needs-sign-in").exists() && !signed_in_here.exists() {

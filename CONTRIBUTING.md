@@ -77,7 +77,7 @@ cargo update --workspace --dry-run    # what could move inside existing ranges
 ```
 
 `docs/dependencies.md` points to the version owners and explains the declared minimum Rust
-version and the two compatibility holds: the Specta release candidate and SQLx 0.8.
+version, the Specta release candidate hold, and why SQLx follows its Tauri plugin.
 
 For the frontend, read `bun.lock` at the repository root after
 `bun install --frozen-lockfile`. Do not upgrade a dependency as a side effect of another

@@ -131,7 +131,7 @@ Overwriting that image in place while it is mounted can disrupt the running copy
 and reproduction is not yet confirmed.
 
 Quota's updater avoids overwriting the mounted image: the pinned
-[`tauri-plugin-updater` 2.13.1 implementation](https://github.com/tauri-apps/plugins-workspace/blob/updater-v2.13.1/plugins/updater/src/updater.rs#L1069-L1134)
+[`tauri-plugin-updater` 2.14.1 implementation](https://github.com/tauri-apps/plugins-workspace/blob/updater-v2.14.1/plugins/updater/src/updater.rs#L1221-L1318)
 renames the old image to a temporary path on the same filesystem, then writes the new
 version to the original path and preserves its permissions. The running copy keeps reading
 the image it started from until Quota restarts.

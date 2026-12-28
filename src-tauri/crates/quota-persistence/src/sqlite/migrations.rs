@@ -129,7 +129,7 @@ async fn applied_versions(pool: &SqlitePool) -> PersistenceResult<Vec<u32>> {
 }
 
 /// Applies one migration and records its version, in one transaction.
-async fn apply(pool: &SqlitePool, version: u32, statements: &str) -> PersistenceResult<()> {
+async fn apply(pool: &SqlitePool, version: u32, statements: &'static str) -> PersistenceResult<()> {
     let mut transaction = pool
         .begin()
         .await
@@ -159,7 +159,7 @@ async fn apply(pool: &SqlitePool, version: u32, statements: &str) -> Persistence
 /// Executing each statement separately keeps the failure attributable.
 async fn run_statements(
     transaction: &mut Transaction<'_, sqlx::Sqlite>,
-    statements: &str,
+    statements: &'static str,
 ) -> Result<(), sqlx::Error> {
     for statement in statements.split(';') {
         let statement = statement.trim();

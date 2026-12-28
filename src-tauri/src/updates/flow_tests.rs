@@ -5,7 +5,7 @@ use std::time::Duration;
 use super::super::schedule::{CHECK_INTERVAL, fake::FakeClock};
 use super::*;
 
-const MINUTE: Duration = Duration::from_secs(60);
+const MINUTE: Duration = Duration::from_mins(1);
 const ONE_SECOND_SHORT_OF_THE_INTERVAL: Duration = Duration::from_secs(30 * 60 - 1);
 
 /// What the scripted host was asked, in order.

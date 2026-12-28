@@ -28,15 +28,17 @@ bootstrap. `tauri-plugin-autostart` 2.7.0 and its renderer package
 `@tauri-apps/plugin-autostart` 2.7.0 were added on 2 October 2026 for launch at login; the
 two are pinned to the same release.
 
-`tauri-plugin-updater` 2.13.1 and `semver` 1.0.28 were added on 4 October 2026 for in-app
+`tauri-plugin-updater` and `semver` 1.0.28 were added on 4 October 2026 for in-app
 updates, and are pinned with `=`: an update is code that replaces the installed program,
-so none moves without a pull request. They are used from Rust only; no renderer package
-(`@tauri-apps/plugin-updater`, `-dialog` or `-process`) was added, because the update flow
-runs in the host and no window is granted an updater permission. The pop-up is Quota's own
-window, so there is no dialog plugin. `AppHandle::restart` does what the process plugin's
-`relaunch` does, so that plugin is not a dependency either. `xtask` gained `base64` 0.22.1
-and `minisign-verify` 0.2.5, both already in the graph through the updater, to verify the
-update list's signatures with the same library the application uses.
+so none moves without a pull request. The updater moved from 2.13.1 to 2.14.1 on 28
+December 2026 for `zip` 9, which fixes six advisories in `zip` 4. They are used from Rust
+only; no renderer package (`@tauri-apps/plugin-updater`, `-dialog` or `-process`) was
+added, because the update flow runs in the host and no window is granted an updater
+permission. The pop-up is Quota's own window, so there is no dialog plugin.
+`AppHandle::restart` does what the process plugin's `relaunch` does, so that plugin is not
+a dependency either. `xtask` gained `base64` 0.22.1 and `minisign-verify` 0.2.5, both
+already in the graph through the updater, to verify the update list's signatures with the
+same library the application uses.
 
 `tauri-plugin-clipboard-manager` 2.4.1 was added on 5 October 2026 so Report a bug can
 copy its agent prompt, including from the tray menu, where no window exists to use the
@@ -149,18 +151,31 @@ The alternative would be Specta v1, which the specification rejects: it does not
 Tauri 2, and the specification names falling back to v1 as unacceptable.
 `docs/exceptions.md` records the owner and the removal condition.
 
-## Why SQLx is 0.8.6 and not 0.9
+## Why SQLx follows `tauri-plugin-sql`
 
-`tauri-plugin-sql` 2.5.0 declares `sqlx ^0.8` as a non-optional normal dependency
-(verified through the crates.io dependency metadata for that exact release). The plugin's
-pool type is part of its public Rust API, and the typed repositories receive that pool. A
-second, incompatible SQLx version in the same process would give two `Pool` types that do
-not convert.
+The plugin's pool type is part of its public Rust API, and the typed repositories receive
+that pool. A second, incompatible SQLx version in the same process would give two `Pool`
+types that do not convert, so the workspace's `sqlx` must be the line the plugin declares.
 
-The workspace therefore pins `sqlx 0.8.6`. Moving to the 0.9 line is blocked until
-`tauri-plugin-sql` declares it; forcing an override would create the incompatible copy the
-specification forbids. This is a compatibility hold with a known unlock condition, not a
-preference.
+Quota moved from SQLx 0.8.6 to 0.9.1 on 28 December 2026, once `tauri-plugin-sql` 2.7.0
+declared `sqlx ^0.9.1`. SQLx 0.8 held `libsqlite3-sys` at 0.30, whose bundled SQLite is
+affected by RUSTSEC-2026-0459. The plugin needs Tauri 2.13 and Rust 1.94, so both moved in
+the same change, with `@tauri-apps/api` and `@tauri-apps/cli` on the matching minor.
+
+## Open advisories without a fixed version
+
+These informational advisories have no fixed release, and `deny.toml` does not ignore
+them, so the weekly check keeps reporting them.
+
+- RUSTSEC-2026-0543: `chrono` is unmaintained. Quota's own crates use it for every
+  instant. Clearing it means moving that code to `jiff` or `time`.
+- RUSTSEC-2026-0370, -0371 and -0372: `zvariant`, `zbus_names` and `zvariant_derive` were
+  merged into `zbus` 6. They come with `zbus` 5, on Linux only. `tauri-plugin-opener` and
+  `tauri-plugin-single-instance` still declare `zbus ^5.9`, so they stay until both move.
+
+`rustls` is locked at 0.23.47, which has every published fix. From 0.23.48 its `ring`
+provider is deprecated for lacking post-quantum key exchange, so moving on means choosing
+another crypto provider.
 
 ## Development-only agent inspection
 
