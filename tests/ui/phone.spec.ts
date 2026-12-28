@@ -9,9 +9,12 @@ import process from "node:process";
 
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
 
-import { NOW } from "./scenarios";
+import type { AccountSnapshot } from "../../src/generated/bindings";
+import { account, percent, unavailable, window as quotaWindow } from "../fixtures";
+import { NOW, openRouterGroup } from "./scenarios";
 import {
   CODE,
+  phoneAccount,
   phonePage,
   startPhoneHost,
   type PhoneHost,
@@ -229,6 +232,131 @@ test.describe("the phone page", () => {
     }
     await expect(sheet).toContainText("3 keys");
     await screenshot(page, "phone-details-group");
+  });
+
+  // Asked for: do not show what does not exist. A limit without a reading is left
+  // out, and so is an account with no limit and no warning left. A real 0%, a
+  // last known value and one being verified are readings, and stay.
+  for (const style of ["ring", "bar"] as const) {
+    test(`leaves out what has no reading: ${style}s`, async ({ page, host }) => {
+      const unread = (
+        id: string,
+        role?: "extra_spend_cap",
+      ): AccountSnapshot["windows"][0] =>
+        quotaWindow(id, role === undefined ? "session" : "monthly", unavailable(), {
+          label: role === undefined ? "5-hour" : "Extra usage",
+          ...(role === undefined ? {} : { role }),
+        });
+      const week = (id: string, left: number): AccountSnapshot["windows"][0] =>
+        quotaWindow(id, "weekly", percent(left), { label: "Weekly" });
+      const [personal, ci, agent] = openRouterGroup();
+      if (personal === undefined || ci === undefined || agent === undefined) {
+        throw new Error("the sample group has three keys");
+      }
+      const keyUnread = (key: AccountSnapshot): AccountSnapshot => ({
+        ...key,
+        windows: key.windows.map((window) =>
+          window.metric_role === "extra_spend_cap"
+            ? { ...window, measurement: unavailable() }
+            : window,
+        ),
+      });
+      const accounts = [
+        account(
+          "claude",
+          "claude",
+          1,
+          [
+            unread("c-5h"),
+            week("c-week", 61),
+            quotaWindow("c-fable", "weekly", percent(45), {
+              resource: "model Fable",
+              label: "Fable",
+            }),
+            unread("c-extra", "extra_spend_cap"),
+          ],
+          { nickname: "Work Claude", rank: 45 },
+        ),
+        account("codex", "codex", 2, [week("x-week", 0)], { nickname: "Spent", rank: 0 }),
+        account(
+          "kimi",
+          "kimi",
+          3,
+          [
+            quotaWindow("k-5h", "session", percent(70), {
+              boundaryAt: "2026-10-01T11:00:00.000Z",
+            }),
+          ],
+          { nickname: "Due", unrankedReason: "reset_pending" },
+        ),
+        account("grok", "grok", 4, [week("g-week", 33)], {
+          nickname: "Old",
+          unrankedReason: "stale",
+        }),
+        {
+          ...account("zai", "zai", 5, [unread("z-5h")], { nickname: "Failed" }),
+          fetch_state: "error" as const,
+        },
+        account("minimax", "minimax", 6, [unread("m-5h")], {
+          nickname: "Nothing",
+          unrankedReason: "no_included_allowance",
+        }),
+        personal,
+        keyUnread(ci),
+        { ...keyUnread(agent), fetch_state: "backoff" as const },
+      ];
+      host.paired = true;
+      host.page = phonePage({
+        indicator_style: style,
+        accounts: accounts.map(phoneAccount),
+      });
+      await drawInAndroidFont(page);
+      await page.emulateMedia({ colorScheme: "dark" });
+      await page.clock.setFixedTime(NOW);
+      await page.goto(host.address);
+
+      const claude = row(page, "Claude Work Claude");
+      await expect(claude.locator(".limit")).toHaveText([/61%/, /45%/]);
+      await expect(row(page, "Codex Spent").locator(".limit.danger")).toContainText("0%");
+      await expect(row(page, "Kimi Due")).toContainText("verifying");
+      await expect(row(page, "Grok Old").locator(".limit.stale")).toContainText("33%");
+      await expect(row(page, "Z.ai Failed")).toContainText("Check failed");
+      const group = page.getByRole("button", { name: /^OpenRouter/ });
+      await expect(group.locator(".limit")).toHaveText([/Left/, /Personal/, /Agent/]);
+      await expect(group).toContainText("rate limited");
+      await expect(rows(page)).toHaveCount(6);
+      await expect(page.locator("main")).not.toContainText("no reading");
+      await screenshot(page, `phone-no-reading-${style}`);
+
+      await claude.click();
+      const sheet = page.getByRole("dialog");
+      await expect(sheet.getByRole("term")).toHaveText(["Weekly", "Fable weekly"]);
+      await screenshot(page, `phone-no-reading-details-${style}`);
+      await sheet.getByRole("button", { name: "Close" }).click();
+      await group.click();
+      await expect(sheet.getByRole("term")).toHaveText([
+        "Credit balance",
+        "Personal",
+        "Agent",
+      ]);
+    });
+  }
+
+  test("says so when no account has a limit to show", async ({ page, host }) => {
+    host.paired = true;
+    const windows = [quotaWindow("m-5h", "session", unavailable())];
+    host.page = phonePage({
+      accounts: [
+        phoneAccount(
+          account("minimax", "minimax", 1, windows, {
+            unrankedReason: "no_included_allowance",
+          }),
+        ),
+      ],
+    });
+    await page.goto(host.address);
+    await expect(page.locator("main")).toContainText("No limits reported");
+    await expect(rows(page)).toHaveCount(0);
   });
 
   // Asked for: a web app manifest, so a phone can install the page.

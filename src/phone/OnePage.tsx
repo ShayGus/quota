@@ -92,7 +92,9 @@ export function OnePage({
           <section className="accounts" aria-label="Account use">
             {rows.length === 0 ? (
               <p className="phone-note">
-                Add an account in Quota on your computer to see it here.
+                {page.accounts.length === 0
+                  ? "Add an account in Quota on your computer to see it here."
+                  : "No limits reported"}
               </p>
             ) : null}
             {rows.map((row, index) => (

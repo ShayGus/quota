@@ -40,11 +40,7 @@ export function AccountRow({
       </span>
       {empty ? (
         <span className={`instead ${status?.tone ?? ""}`}>
-          {status === null
-            ? "No limits reported"
-            : status.text === "Reconnect"
-              ? "Reconnect in Quota"
-              : status.text}
+          {status?.text === "Reconnect" ? "Reconnect in Quota" : status?.text}
         </span>
       ) : (
         <span className="blocks">
