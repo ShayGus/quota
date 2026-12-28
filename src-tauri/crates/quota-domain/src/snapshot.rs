@@ -1,6 +1,6 @@
 //! The immutable snapshot the backend publishes after every accepted change.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -63,11 +63,14 @@ pub struct AccountSnapshot {
     /// How the last read went.
     pub fetch_state: FetchState,
     /// When a read was last attempted.
-    pub last_attempt_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_attempt_at: Option<Timestamp>,
     /// When a reading was last accepted.
-    pub last_success_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_success_at: Option<Timestamp>,
     /// When the next read may start.
-    pub next_attempt_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub next_attempt_at: Option<Timestamp>,
     /// The account's quota windows.
     pub windows: Vec<QuotaWindow>,
     /// Windows the provider is expected to report but did not.
@@ -95,7 +98,8 @@ pub struct AppSnapshot {
     /// Monotonic within one instance.
     pub revision: u32,
     /// When this snapshot was built.
-    pub generated_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub generated_at: Timestamp,
     /// Whether reads are being scheduled.
     pub monitoring_state: MonitoringState,
     /// Whether durable storage is usable.
@@ -168,7 +172,7 @@ mod tests {
             schema_version: SNAPSHOT_SCHEMA_VERSION,
             app_instance_id: AppInstanceId::new("i").unwrap(),
             revision: 1,
-            generated_at: DateTime::UNIX_EPOCH,
+            generated_at: Timestamp::UNIX_EPOCH,
             monitoring_state: MonitoringState::Running,
             persistence_status: PersistenceStatus::Available,
             connections: Vec::new(),

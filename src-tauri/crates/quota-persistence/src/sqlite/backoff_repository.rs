@@ -5,7 +5,7 @@
 //! table stores, so a provider-wide or shared-credential limit survives a
 //! restart and cannot be bypassed by rotating to another account.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::ids::{AccountId, ConnectionId, QuotaPoolId};
 use quota_domain::polling::LimitScope;
 use quota_domain::provider::ProviderId;
@@ -33,9 +33,9 @@ pub struct BackoffRecord {
     /// How many consecutive failures this scope has recorded.
     pub attempts: u32,
     /// The instant before which no read is attempted for this scope.
-    pub next_eligible_at: DateTime<Utc>,
+    pub next_eligible_at: Timestamp,
     /// The provider's own retry hint, when it sent one.
-    pub provider_retry_after: Option<DateTime<Utc>>,
+    pub provider_retry_after: Option<Timestamp>,
 }
 
 /// Reads and writes scoped retry deadlines.
@@ -88,8 +88,8 @@ impl BackoffRepository {
     pub async fn record_failure(
         &self,
         scope: &LimitScope,
-        next_eligible_at: DateTime<Utc>,
-        provider_retry_after: Option<DateTime<Utc>>,
+        next_eligible_at: Timestamp,
+        provider_retry_after: Option<Timestamp>,
     ) -> PersistenceResult<BackoffRecord> {
         let (kind, id) = scope_parts(scope);
         sqlx::query(
@@ -147,7 +147,7 @@ impl BackoffRepository {
     pub async fn is_rate_limited_now(
         &self,
         scope: &LimitScope,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> PersistenceResult<bool> {
         let (kind, id) = scope_parts(scope);
         let stored: Option<String> = sqlx::query_scalar(

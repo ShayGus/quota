@@ -4,7 +4,7 @@
 //! read belongs to. It performs no I/O; every call goes through a repository
 //! port that the host injects.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::BTreeMap;
 
 use quota_domain::account::MAX_NICKNAME_LEN;
@@ -223,7 +223,7 @@ impl AccountRegistry {
         account_id: &AccountId,
         reading: Option<&BalanceReading>,
         windows: &mut [QuotaWindow],
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<(), CoreError> {
         let entry = self.entry_mut(account_id)?;
         if let Some(reading) = reading {
@@ -291,8 +291,8 @@ impl AccountRegistry {
         &mut self,
         account_id: &AccountId,
         state: quota_domain::account::FetchState,
-        attempted_at: DateTime<Utc>,
-        next_attempt_at: Option<DateTime<Utc>>,
+        attempted_at: Timestamp,
+        next_attempt_at: Option<Timestamp>,
     ) -> Result<(), CoreError> {
         let entry = self.entry_mut(account_id)?;
         entry.stored.fetch_state = state;
@@ -317,8 +317,8 @@ impl AccountRegistry {
         &mut self,
         account_id: &AccountId,
         binding: &ConnectionBinding,
-        dispatched_at: DateTime<Utc>,
-        next_attempt_at: Option<DateTime<Utc>>,
+        dispatched_at: Timestamp,
+        next_attempt_at: Option<Timestamp>,
     ) -> Result<&RegisteredAccount, CoreError> {
         let entry = self.entry_mut(account_id)?;
         if !entry.binding.accepts(binding) {

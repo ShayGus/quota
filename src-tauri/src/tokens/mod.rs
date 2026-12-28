@@ -15,7 +15,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Local, NaiveDate, Utc};
+use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use quota_contracts::commands::PastedCredential;
 use quota_contracts::tokens::{
     TokenFolderState, TokenFolderStatus, TokenKeyAccount, TokenLogChoices, TokenSettings,
@@ -64,7 +66,7 @@ pub struct TokenService {
 #[derive(Default)]
 struct Looked {
     folders: HashMap<(TokenLogSource, PathBuf), TokenFolderState>,
-    logs_at: Option<DateTime<Utc>>,
+    logs_at: Option<Timestamp>,
     accounts: HashMap<AccountId, accounts::Attempt>,
 }
 
@@ -109,7 +111,7 @@ impl TokenService {
     }
 
     /// Today in this computer's own time zone, which its logs are counted by.
-    fn today(&self) -> NaiveDate {
+    fn today(&self) -> Date {
         local_day(self.parts.clock.now())
     }
 
@@ -299,8 +301,8 @@ impl TokenService {
 }
 
 /// The day a moment falls on in this computer's own time zone.
-fn local_day(at: DateTime<Utc>) -> NaiveDate {
-    at.with_timezone(&Local).date_naive()
+fn local_day(at: Timestamp) -> Date {
+    at.to_zoned_datetime(TimeZone::system()).date()
 }
 
 /// Waits for the next turn, or for a change that brings it forward.

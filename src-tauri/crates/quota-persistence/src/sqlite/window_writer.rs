@@ -61,7 +61,7 @@ pub(crate) async fn upsert_window(
     .bind(
         window
             .duration
-            .map(|duration| duration.num_seconds())
+            .map(|duration| duration.as_secs())
             .filter(|seconds| *seconds >= 0),
     )
     .bind(codec::encode(&window.metric_role, "quota_windows")?)

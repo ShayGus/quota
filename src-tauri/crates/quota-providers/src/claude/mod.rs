@@ -14,7 +14,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, SignInRenewal,
@@ -159,7 +159,7 @@ impl ClaudeAdapter {
         context: ReadContext,
     ) -> Result<FetchOutcome, ProviderError> {
         let credential = credentials::claude_credential().await?;
-        if credential.expired(Utc::now()) {
+        if credential.expired(Timestamp::now()) {
             return Err(ProviderError::Authentication);
         }
         let profile_label = credential.profile_label.clone();
@@ -179,7 +179,7 @@ impl ClaudeAdapter {
             serde_json::from_value(body).map_err(|_| ProviderError::UnsupportedSchema {
                 detail: "the payload did not match the supported Claude usage shape".to_owned(),
             })?;
-        let decoded: DecodedUsage = mapping::decode(&usage, &pool, Utc::now())?;
+        let decoded: DecodedUsage = mapping::decode(&usage, &pool, Timestamp::now())?;
         Ok(decoded.into_outcome(profile.identity))
     }
 }
@@ -223,7 +223,7 @@ impl ProviderAdapter for ClaudeAdapter {
     ) -> ProviderFuture<'_, Result<Vec<DiscoveredAccount>, ProviderError>> {
         Box::pin(async move {
             let credential = credentials::claude_credential().await?;
-            if credential.expired(Utc::now()) {
+            if credential.expired(Timestamp::now()) {
                 return Err(ProviderError::Authentication);
             }
             let context = ReadContext {

@@ -11,7 +11,7 @@
 use std::fmt::{self, Debug, Formatter};
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use serde_json::Value;
 
@@ -89,7 +89,7 @@ pub(crate) struct ClaudeCredential {
     /// The OAuth access token read from `.credentials.json`.
     pub(crate) token: SecretToken,
     /// When the access token stops working, when the file says.
-    pub(crate) expires_at: Option<DateTime<Utc>>,
+    pub(crate) expires_at: Option<Timestamp>,
     /// A non-revealing label for the profile the credential came from.
     pub(crate) profile_label: String,
 }
@@ -99,7 +99,7 @@ impl ClaudeCredential {
     ///
     /// Only Claude Code renews it, so an expired token is refused locally:
     /// sending it would only earn a rejection.
-    pub(crate) fn expired(&self, now: DateTime<Utc>) -> bool {
+    pub(crate) fn expired(&self, now: Timestamp) -> bool {
         self.expires_at.is_some_and(|expires_at| expires_at <= now)
     }
 }
@@ -304,13 +304,13 @@ pub(crate) fn string_at(document: &Value, paths: &[&[&str]]) -> Option<String> {
 
 /// The first instant, in milliseconds since the Unix epoch, found at one of
 /// the given key paths.
-pub(crate) fn instant_at(document: &Value, paths: &[&[&str]]) -> Option<DateTime<Utc>> {
+pub(crate) fn instant_at(document: &Value, paths: &[&[&str]]) -> Option<Timestamp> {
     paths.iter().find_map(|keys| {
         let mut cursor = document;
         for key in *keys {
             cursor = cursor.get(*key)?;
         }
-        DateTime::from_timestamp_millis(cursor.as_i64()?)
+        Timestamp::from_millisecond(cursor.as_i64()?).ok()
     })
 }
 
@@ -360,12 +360,12 @@ mod tests {
         let nested = serde_json::json!({"claudeAiOauth": {"expiresAt": 1_000}});
         assert_eq!(
             instant_at(&nested, CLAUDE_EXPIRY_PATHS),
-            DateTime::from_timestamp_millis(1_000)
+            Timestamp::from_millisecond(1_000).ok()
         );
         let root = serde_json::json!({"expiresAt": 2_000});
         assert_eq!(
             instant_at(&root, CLAUDE_EXPIRY_PATHS),
-            DateTime::from_timestamp_millis(2_000)
+            Timestamp::from_millisecond(2_000).ok()
         );
         let text = serde_json::json!({"claudeAiOauth": {"expiresAt": "soon"}});
         assert_eq!(instant_at(&text, CLAUDE_EXPIRY_PATHS), None);
@@ -374,13 +374,13 @@ mod tests {
     /// A token is expired from its expiry onwards, and never without one.
     #[test]
     fn a_claude_credential_expires_at_its_stated_instant() {
-        let at = DateTime::from_timestamp_millis(10_000).unwrap();
+        let at = Timestamp::from_millisecond(10_000).unwrap();
         let credential = |expires_at| ClaudeCredential {
             token: SecretToken::new("token".to_owned()),
             expires_at,
             profile_label: "claude-config-default".to_owned(),
         };
-        assert!(!credential(Some(at)).expired(at - chrono::Duration::seconds(1)));
+        assert!(!credential(Some(at)).expired(at - jiff::SignedDuration::from_secs(1)));
         assert!(credential(Some(at)).expired(at));
         assert!(!credential(None).expired(at));
     }

@@ -16,10 +16,11 @@
 //! measured from that sum, the grants are kept for the detail view, and a new
 //! grant is still recorded as a top-up.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
+use crate::instant::SavedInstant;
 use crate::quota::measurement::Measurement;
 use crate::quota::money::MoneyMeasurement;
 use crate::quota::units::CurrencyCode;
@@ -67,7 +68,8 @@ pub struct CreditGrant {
     #[specta(type = f64)]
     pub remaining_minor: i64,
     /// When it expires.
-    pub expires_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub expires_at: SavedInstant,
 }
 
 /// What a credit grant was for.
@@ -137,7 +139,8 @@ pub enum BaselineKind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 pub struct TopUp {
     /// The reading that first showed it.
-    pub detected_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub detected_at: SavedInstant,
     /// How much was loaded.
     #[specta(type = f64)]
     pub amount_minor: i64,
@@ -150,7 +153,7 @@ pub struct TopUp {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpendSample {
     /// When it was read.
-    pub at: DateTime<Utc>,
+    pub at: SavedInstant,
     /// Everything ever spent, at that moment.
     pub spent_minor: i64,
 }
@@ -169,7 +172,7 @@ pub struct BalanceLedger {
     /// The balance the gauge is measured from.
     pub baseline_minor: i64,
     /// When the baseline was set.
-    pub baseline_at: DateTime<Utc>,
+    pub baseline_at: SavedInstant,
     /// What the baseline is.
     pub baseline_kind: BaselineKind,
     /// The top-ups seen, newest first.
@@ -208,7 +211,8 @@ pub struct BalanceSummary {
     #[specta(type = f64)]
     pub baseline_minor: i64,
     /// When the baseline was set.
-    pub baseline_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub baseline_at: Timestamp,
     /// What the baseline is.
     pub baseline_kind: BaselineKind,
     /// Everything ever loaded.
@@ -240,7 +244,7 @@ impl BalanceLedger {
     /// balance right after it is the balance before plus the amount. A fall
     /// measures the balance from now. A new currency starts a new ledger.
     #[must_use]
-    pub fn record(previous: Option<&Self>, reading: &BalanceReading, now: DateTime<Utc>) -> Self {
+    pub fn record(previous: Option<&Self>, reading: &BalanceReading, now: Timestamp) -> Self {
         let balance = reading.loaded_minor.saturating_sub(reading.spent_minor);
         let Some(previous) = previous.filter(|previous| {
             previous.currency == reading.currency && previous.scale == reading.scale
@@ -251,11 +255,11 @@ impl BalanceLedger {
                 loaded_minor: reading.loaded_minor,
                 spent_minor: reading.spent_minor,
                 baseline_minor: balance,
-                baseline_at: now,
+                baseline_at: now.into(),
                 baseline_kind: BaselineKind::SinceAdded,
                 top_ups: Vec::new(),
                 samples: vec![SpendSample {
-                    at: now,
+                    at: now.into(),
                     spent_minor: reading.spent_minor,
                 }],
                 credits: Vec::new(),
@@ -272,18 +276,18 @@ impl BalanceLedger {
             next.top_ups.insert(
                 0,
                 TopUp {
-                    detected_at: now,
+                    detected_at: now.into(),
                     amount_minor: amount,
                     balance_after_minor: balance_after,
                 },
             );
             next.top_ups.truncate(TOP_UP_HISTORY);
             next.baseline_minor = balance_after;
-            next.baseline_at = now;
+            next.baseline_at = now.into();
             next.baseline_kind = BaselineKind::TopUp;
         } else if reading.loaded_minor < previous.loaded_minor {
             next.baseline_minor = balance;
-            next.baseline_at = now;
+            next.baseline_at = now.into();
             next.baseline_kind = BaselineKind::Adjusted;
         }
         // A refunded charge can lift the balance over its baseline; the gauge
@@ -295,7 +299,7 @@ impl BalanceLedger {
 
     /// Keeps the reading's credit grants and cycle spend and, when it lists any
     /// grants, measures the balance from their sum.
-    fn with_grants(mut self, reading: &BalanceReading, now: DateTime<Utc>) -> Self {
+    fn with_grants(mut self, reading: &BalanceReading, now: Timestamp) -> Self {
         let mut credits = reading.credits.clone();
         credits.sort_by_key(|grant| grant.expires_at);
         self.cycle_spend.clone_from(&reading.cycle_spend);
@@ -304,7 +308,7 @@ impl BalanceLedger {
                 .iter()
                 .fold(0_i64, |sum, grant| sum.saturating_add(grant.amount_minor));
             if self.baseline_kind != BaselineKind::Credits || self.baseline_minor != granted {
-                self.baseline_at = now;
+                self.baseline_at = now.into();
             }
             self.baseline_minor = granted.max(self.balance_minor());
             self.baseline_kind = BaselineKind::Credits;
@@ -339,11 +343,14 @@ impl BalanceLedger {
     /// The spending pace over the last week, when there is a day of history and
     /// some spending in it.
     #[must_use]
-    pub fn runway(&self, now: DateTime<Utc>) -> Option<Runway> {
-        let since = now - Duration::days(RUNWAY_PERIOD_DAYS);
-        let first = self.samples.iter().find(|sample| sample.at >= since)?;
-        let span = (now - first.at).num_seconds();
-        if span < Duration::hours(RUNWAY_MINIMUM_HOURS).num_seconds() {
+    pub fn runway(&self, now: Timestamp) -> Option<Runway> {
+        let since = now - SignedDuration::from_hours(24 * RUNWAY_PERIOD_DAYS);
+        let first = self
+            .samples
+            .iter()
+            .find(|sample| sample.at.get() >= since)?;
+        let span = (now - first.at.get()).as_secs();
+        if span < SignedDuration::from_hours(RUNWAY_MINIMUM_HOURS).as_secs() {
             return None;
         }
         let spent = self.spent_minor.saturating_sub(first.spent_minor);
@@ -351,7 +358,8 @@ impl BalanceLedger {
             return None;
         }
         let per_day = i64::try_from(
-            i128::from(spent) * i128::from(Duration::days(1).num_seconds()) / i128::from(span),
+            i128::from(spent) * i128::from(SignedDuration::from_hours(24).as_secs())
+                / i128::from(span),
         )
         .ok()?
         .max(1);
@@ -365,13 +373,13 @@ impl BalanceLedger {
 
     /// What the renderer shows.
     #[must_use]
-    pub fn summary(&self, now: DateTime<Utc>) -> BalanceSummary {
+    pub fn summary(&self, now: Timestamp) -> BalanceSummary {
         BalanceSummary {
             currency: self.currency.clone(),
             scale: self.scale,
             balance_minor: self.balance_minor(),
             baseline_minor: self.baseline_minor,
-            baseline_at: self.baseline_at,
+            baseline_at: self.baseline_at.get(),
             baseline_kind: self.baseline_kind,
             loaded_minor: self.loaded_minor,
             spent_minor: self.spent_minor,
@@ -386,24 +394,24 @@ impl BalanceLedger {
 /// The samples after one reading: at most one an hour, within the pace period
 /// and one sample before it, so a full period always has a starting point. A
 /// fall in spending, which only a correction causes, starts them again.
-fn next_samples(previous: &[SpendSample], spent: i64, now: DateTime<Utc>) -> Vec<SpendSample> {
+fn next_samples(previous: &[SpendSample], spent: i64, now: Timestamp) -> Vec<SpendSample> {
     let mut samples = previous.to_vec();
     if samples.last().is_some_and(|last| spent < last.spent_minor) {
         samples.clear();
     }
-    let due = samples
-        .last()
-        .is_none_or(|last| now - last.at >= Duration::minutes(SAMPLE_SPACING_MINUTES));
+    let due = samples.last().is_none_or(|last| {
+        now - last.at.get() >= SignedDuration::from_mins(SAMPLE_SPACING_MINUTES)
+    });
     if due {
         samples.push(SpendSample {
-            at: now,
+            at: now.into(),
             spent_minor: spent,
         });
     }
-    let since = now - Duration::days(RUNWAY_PERIOD_DAYS);
+    let since = now - SignedDuration::from_hours(24 * RUNWAY_PERIOD_DAYS);
     let keep_from = samples
         .iter()
-        .rposition(|sample| sample.at < since)
+        .rposition(|sample| sample.at.get() < since)
         .unwrap_or(0);
     samples.drain(..keep_from);
     samples

@@ -4,7 +4,7 @@
 //! starts a timer, performs a request, or reads a clock directly, so every
 //! policy is testable without a runtime or a network.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 
 use quota_domain::account::ConnectionState;
 use quota_domain::ids::{AccountId, ConnectionId};
@@ -41,23 +41,23 @@ pub struct PollContext {
     /// What the host is doing.
     pub visibility: Visibility,
     /// When the last accepted reading arrived.
-    pub last_success_at: Option<DateTime<Utc>>,
+    pub last_success_at: Option<Timestamp>,
     /// The next instant the provider permits another read.
-    pub provider_not_before: Option<DateTime<Utc>>,
+    pub provider_not_before: Option<Timestamp>,
     /// The earliest instant backoff permits another read.
-    pub backoff_not_before: Option<DateTime<Utc>>,
+    pub backoff_not_before: Option<Timestamp>,
     /// The next reported boundary, when one is known.
-    pub next_boundary_at: Option<DateTime<Utc>>,
+    pub next_boundary_at: Option<Timestamp>,
     /// How long the boundary grace period is.
     pub boundary_grace_seconds: u64,
     /// The current instant, injected by the caller.
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
 }
 
 impl PollContext {
     /// A context for an account that has never been read.
     #[must_use]
-    pub fn new(account_id: AccountId, connection_id: ConnectionId, now: DateTime<Utc>) -> Self {
+    pub fn new(account_id: AccountId, connection_id: ConnectionId, now: Timestamp) -> Self {
         Self {
             account_id,
             connection_id,
@@ -81,9 +81,9 @@ impl PollContext {
 /// The same account always receives the same offset, so a restart does not
 /// reshuffle the schedule, and different accounts do not all fire together.
 #[must_use]
-pub fn stable_jitter(account_id: &AccountId, window_seconds: u64) -> Duration {
+pub fn stable_jitter(account_id: &AccountId, window_seconds: u64) -> SignedDuration {
     if window_seconds == 0 {
-        return Duration::zero();
+        return SignedDuration::ZERO;
     }
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in account_id.as_str().bytes() {
@@ -91,7 +91,7 @@ pub fn stable_jitter(account_id: &AccountId, window_seconds: u64) -> Duration {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     let span = window_seconds.saturating_mul(2).max(1);
-    Duration::seconds(i64::try_from(hash % span).unwrap_or(0))
+    SignedDuration::from_secs(i64::try_from(hash % span).unwrap_or(0))
 }
 
 /// Decides what to do next for one account.
@@ -114,7 +114,8 @@ pub fn decide(context: &PollContext, policy: &ProviderPollingPolicy) -> PollDeci
     // A boundary that has just passed deserves one verification attempt, inside
     // the same budget. It never refills anything on its own.
     if boundary_due(context) {
-        let grace = context.now + Duration::seconds(seconds(context.boundary_grace_seconds));
+        let grace =
+            context.now + SignedDuration::from_secs(seconds(context.boundary_grace_seconds));
         return PollDecision::ScheduleAt(grace.max(floor).max(context.now));
     }
 
@@ -122,18 +123,18 @@ pub fn decide(context: &PollContext, policy: &ProviderPollingPolicy) -> PollDeci
         return PollDecision::PollNow;
     };
 
-    let window = interval.num_seconds().unsigned_abs();
+    let window = interval.as_secs().unsigned_abs();
     let earliest_due = last + interval + stable_jitter(&context.account_id, window);
     PollDecision::ScheduleAt(earliest_due.max(floor).max(context.now))
 }
 
 /// The earliest instant a provider or a backoff deadline permits.
-fn floor_at(context: &PollContext) -> DateTime<Utc> {
+fn floor_at(context: &PollContext) -> Timestamp {
     match (context.provider_not_before, context.backoff_not_before) {
         (Some(a), Some(b)) => a.max(b),
         (Some(a), None) => a,
         (None, Some(b)) => b,
-        (None, None) => DateTime::<Utc>::MIN_UTC,
+        (None, None) => Timestamp::MIN,
     }
 }
 
@@ -147,11 +148,11 @@ fn boundary_due(context: &PollContext) -> bool {
     let Some(boundary) = context.next_boundary_at else {
         return false;
     };
-    let grace = Duration::seconds(seconds(context.boundary_grace_seconds));
+    let grace = SignedDuration::from_secs(seconds(context.boundary_grace_seconds));
     boundary <= context.now && context.now < boundary + grace
 }
 
-fn interval_for(strategy: &PollingStrategy, visibility: Visibility) -> Duration {
+fn interval_for(strategy: &PollingStrategy, visibility: Visibility) -> SignedDuration {
     let policy = match strategy {
         PollingStrategy::FixedInterval(value) => *value,
         PollingStrategy::BoundaryAware(value) => value.base,
@@ -163,7 +164,7 @@ fn interval_for(strategy: &PollingStrategy, visibility: Visibility) -> Duration 
         Visibility::TrayOnly => policy.background_seconds,
         Visibility::BatterySaver => policy.battery_saver_seconds,
     };
-    Duration::seconds(i64::from(seconds))
+    SignedDuration::from_secs(i64::from(seconds))
 }
 
 fn from_adaptive(value: quota_domain::polling::AdaptivePolicy) -> FixedIntervalPolicy {
@@ -184,8 +185,8 @@ fn from_event_assisted(value: quota_domain::polling::EventAssistedPolicy) -> Fix
     }
 }
 
-fn clamp_to_provider_floor(interval: Duration, floor: std::time::Duration) -> Duration {
-    let floor = Duration::from_std(floor).unwrap_or(interval);
+fn clamp_to_provider_floor(interval: SignedDuration, floor: std::time::Duration) -> SignedDuration {
+    let floor = SignedDuration::try_from(floor).unwrap_or(interval);
     if interval < floor { floor } else { interval }
 }
 
@@ -228,7 +229,7 @@ mod tests {
     #[test]
     fn an_account_that_was_never_read_polls_immediately() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let context = PollContext::new(account, connection, now);
         assert_eq!(decide(&context, &policy(fixed(30))), PollDecision::PollNow);
     }
@@ -236,7 +237,7 @@ mod tests {
     #[test]
     fn a_disabled_account_suspends() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.monitoring_enabled = false;
         assert_eq!(decide(&context, &policy(fixed(30))), PollDecision::Suspend);
@@ -245,7 +246,7 @@ mod tests {
     #[test]
     fn a_paused_application_suspends_every_account() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.monitoring_paused = true;
         assert_eq!(decide(&context, &policy(fixed(30))), PollDecision::Suspend);
@@ -254,7 +255,7 @@ mod tests {
     #[test]
     fn an_expired_credential_requires_reconnect_not_a_retry_loop() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.connection_state = ConnectionState::ReauthenticationRequired;
         assert_eq!(
@@ -266,7 +267,7 @@ mod tests {
     #[test]
     fn a_provider_floor_is_never_shortened() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.last_success_at = Some(now);
         // The strategy asks for 60 s, the provider permits 300 s.
@@ -274,29 +275,29 @@ mod tests {
         let PollDecision::ScheduleAt(at) = decision else {
             panic!("expected a schedule");
         };
-        assert!(at >= now + Duration::seconds(300));
+        assert!(at >= now + SignedDuration::from_secs(300));
     }
 
     #[test]
     fn a_backoff_deadline_holds_the_next_read() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.last_success_at = Some(now);
-        context.backoff_not_before = Some(now + Duration::minutes(5));
+        context.backoff_not_before = Some(now + SignedDuration::from_mins(5));
         let PollDecision::ScheduleAt(at) = decide(&context, &policy(fixed(30))) else {
             panic!("expected a schedule");
         };
-        assert!(at >= now + Duration::minutes(5));
+        assert!(at >= now + SignedDuration::from_mins(5));
     }
 
     #[test]
     fn a_passed_boundary_gets_one_bounded_verification() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH + Duration::hours(1);
+        let now = Timestamp::UNIX_EPOCH + SignedDuration::from_hours(1);
         let mut context = PollContext::new(account, connection, now);
-        context.last_success_at = Some(now - Duration::hours(2));
-        context.next_boundary_at = Some(now - Duration::seconds(5));
+        context.last_success_at = Some(now - SignedDuration::from_hours(2));
+        context.next_boundary_at = Some(now - SignedDuration::from_secs(5));
         let strategy = PollingStrategy::BoundaryAware(BoundaryAwarePolicy {
             base: FixedIntervalPolicy {
                 visible_seconds: 300,
@@ -310,13 +311,13 @@ mod tests {
         let PollDecision::ScheduleAt(at) = decide(&context, &policy(strategy)) else {
             panic!("expected a boundary verification");
         };
-        assert_eq!(at, now + Duration::seconds(30));
+        assert_eq!(at, now + SignedDuration::from_secs(30));
     }
 
     #[test]
     fn an_adaptive_strategy_stays_inside_its_bounds() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.last_success_at = Some(now);
         let strategy = PollingStrategy::Adaptive(AdaptivePolicy {
@@ -327,14 +328,14 @@ mod tests {
         let PollDecision::ScheduleAt(at) = decide(&context, &policy(strategy)) else {
             panic!("expected a schedule");
         };
-        assert!(at >= now + Duration::seconds(120));
-        assert!(at <= now + Duration::seconds(900 + 240));
+        assert!(at >= now + SignedDuration::from_secs(120));
+        assert!(at <= now + SignedDuration::from_secs(900 + 240));
     }
 
     #[test]
     fn an_event_assisted_strategy_still_verifies_on_its_interval() {
         let (account, connection) = ids();
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         let mut context = PollContext::new(account, connection, now);
         context.last_success_at = Some(now);
         let strategy = PollingStrategy::EventAssisted(EventAssistedPolicy {
@@ -344,7 +345,7 @@ mod tests {
         let PollDecision::ScheduleAt(at) = decide(&context, &policy(strategy)) else {
             panic!("expected a schedule");
         };
-        assert!(at >= now + Duration::seconds(300));
+        assert!(at >= now + SignedDuration::from_secs(300));
     }
 
     #[test]
@@ -352,8 +353,8 @@ mod tests {
         let (first, _) = ids();
         let second = AccountId::new("b").unwrap();
         assert_eq!(stable_jitter(&first, 300), stable_jitter(&first, 300));
-        assert_eq!(stable_jitter(&first, 0), Duration::zero());
-        assert!(stable_jitter(&first, 300) < Duration::seconds(600));
+        assert_eq!(stable_jitter(&first, 0), SignedDuration::ZERO);
+        assert!(stable_jitter(&first, 300) < SignedDuration::from_secs(600));
         let _ = second;
     }
 }

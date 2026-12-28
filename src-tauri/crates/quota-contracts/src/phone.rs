@@ -4,7 +4,7 @@
 //! `AppSnapshot` with fields left out by the renderer: a type that has no place
 //! for an identity, a path, or a connection detail cannot leak one.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -57,9 +57,11 @@ pub struct PairedPhone {
     /// What kind of phone it is, such as `iPhone`.
     pub label: String,
     /// When it was paired.
-    pub paired_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub paired_at: Timestamp,
     /// When it last read the page.
-    pub last_seen_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub last_seen_at: Timestamp,
 }
 
 /// Everything the phone settings show.
@@ -73,7 +75,8 @@ pub struct PhonePageStatus {
     /// Whether the page is being served.
     pub state: PhonePageState,
     /// When the code now waiting for a phone runs out, or `None` without one.
-    pub pairing_expires_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub pairing_expires_at: Option<Timestamp>,
     /// The paired phones, the first paired first.
     pub phones: Vec<PairedPhone>,
 }
@@ -110,7 +113,8 @@ pub struct PhonePairingCode {
     /// The digits to type on the phone.
     pub code: String,
     /// When it stops working.
-    pub expires_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub expires_at: Timestamp,
 }
 
 impl std::fmt::Debug for PhonePairingCode {
@@ -126,7 +130,8 @@ impl std::fmt::Debug for PhonePairingCode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type)]
 pub struct PhonePage {
     /// When the host built this copy.
-    pub generated_at: DateTime<Utc>,
+    #[specta(type = String)]
+    pub generated_at: Timestamp,
     /// Whether scheduled checks are paused.
     pub monitoring_paused: bool,
     /// Rings or bars, as on the computer.
@@ -161,7 +166,8 @@ pub struct PhoneAccount {
     /// How the last check went.
     pub fetch_state: FetchState,
     /// When a reading was last accepted.
-    pub last_success_at: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub last_success_at: Option<Timestamp>,
     /// Where the account ranks.
     pub order: PhoneOrder,
     /// Its limits.
@@ -212,7 +218,8 @@ pub struct PhoneWindow {
     /// When it next changes.
     pub boundary: Option<Boundary>,
     /// When the reading stops being current.
-    pub valid_until: Option<DateTime<Utc>>,
+    #[specta(type = Option<String>)]
+    pub valid_until: Option<Timestamp>,
 }
 
 /// An account's place in a group.

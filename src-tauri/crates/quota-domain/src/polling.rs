@@ -4,7 +4,7 @@
 //! cancellation, and persistence; nothing here starts a timer or makes a
 //! request.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
@@ -127,7 +127,7 @@ pub struct ProviderPollingPolicy {
 impl ProviderPollingPolicy {
     /// The delay before retry number `attempt`, where the first retry is one.
     #[must_use]
-    pub fn backoff_for_attempt(&self, attempt: u32) -> Duration {
+    pub fn backoff_for_attempt(&self, attempt: u32) -> SignedDuration {
         let index = (attempt as usize).saturating_sub(1);
         let minutes = self
             .backoff_minutes
@@ -135,7 +135,7 @@ impl ProviderPollingPolicy {
             .copied()
             .or_else(|| self.backoff_minutes.last().copied())
             .unwrap_or(MAX_BACKOFF_MINUTES);
-        Duration::minutes(i64::from(minutes))
+        SignedDuration::from_mins(i64::from(minutes))
     }
 }
 
@@ -146,7 +146,7 @@ pub enum PollDecision {
     /// Read as soon as the supervisor has capacity.
     PollNow,
     /// Read at this instant.
-    ScheduleAt(DateTime<Utc>),
+    ScheduleAt(#[specta(type = String)] Timestamp),
     /// Wait for a provider notification, then verify on the policy interval.
     AwaitProviderEventWithVerification,
     /// Do not schedule; monitoring is paused or the account is disabled.
@@ -179,16 +179,16 @@ mod tests {
     #[test]
     fn backoff_walks_then_holds_at_the_last_step() {
         let value = policy(vec![1, 2, 5]);
-        assert_eq!(value.backoff_for_attempt(1), Duration::minutes(1));
-        assert_eq!(value.backoff_for_attempt(3), Duration::minutes(5));
-        assert_eq!(value.backoff_for_attempt(9), Duration::minutes(5));
+        assert_eq!(value.backoff_for_attempt(1), SignedDuration::from_mins(1));
+        assert_eq!(value.backoff_for_attempt(3), SignedDuration::from_mins(5));
+        assert_eq!(value.backoff_for_attempt(9), SignedDuration::from_mins(5));
     }
 
     #[test]
     fn an_empty_backoff_list_still_produces_a_bounded_delay() {
         assert_eq!(
             policy(Vec::new()).backoff_for_attempt(1),
-            Duration::minutes(30)
+            SignedDuration::from_mins(30)
         );
     }
 

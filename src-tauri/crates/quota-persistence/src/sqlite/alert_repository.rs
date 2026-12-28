@@ -8,7 +8,7 @@
 //! Outbox statements live in a sibling private module; both are `impl` blocks
 //! on the same [`AlertRepository`].
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::ids::{AccountId, QuotaWindowId};
 use sqlx::{Row, SqlitePool};
 
@@ -60,11 +60,11 @@ pub struct AlertEpisode {
     /// The episode identity.
     pub key: EpisodeKey,
     /// When the episode was opened.
-    pub opened_at: DateTime<Utc>,
+    pub opened_at: Timestamp,
     /// When a notification for this episode was enqueued.
-    pub armed_at: Option<DateTime<Utc>>,
+    pub armed_at: Option<Timestamp>,
     /// When a verified recovery closed the episode.
-    pub closed_at: Option<DateTime<Utc>>,
+    pub closed_at: Option<Timestamp>,
 }
 
 /// Opens, arms, and closes alert episodes.
@@ -95,7 +95,7 @@ impl AlertRepository {
     pub async fn open_episode(
         &self,
         key: &EpisodeKey,
-        opened_at: DateTime<Utc>,
+        opened_at: Timestamp,
     ) -> PersistenceResult<bool> {
         let parts = EpisodeParts::of(key);
         let changed = sqlx::query(
@@ -171,11 +171,7 @@ impl AlertRepository {
     ///
     /// # Errors
     /// Returns [`PersistenceError::RowRejected`] when no open episode exists.
-    pub async fn mark_armed(
-        &self,
-        key: &EpisodeKey,
-        armed_at: DateTime<Utc>,
-    ) -> PersistenceResult<()> {
+    pub async fn mark_armed(&self, key: &EpisodeKey, armed_at: Timestamp) -> PersistenceResult<()> {
         let parts = EpisodeParts::of(key);
         let updated = sqlx::query(
             "UPDATE alert_episodes
@@ -206,7 +202,7 @@ impl AlertRepository {
     pub async fn close_episode(
         &self,
         key: &EpisodeKey,
-        closed_at: DateTime<Utc>,
+        closed_at: Timestamp,
     ) -> PersistenceResult<bool> {
         let parts = EpisodeParts::of(key);
         let updated = sqlx::query(
@@ -312,7 +308,7 @@ pub(crate) fn outbox_key(key: &EpisodeKey) -> PersistenceResult<String> {
 fn read_instant(
     row: &sqlx::sqlite::SqliteRow,
     column: &'static str,
-) -> PersistenceResult<Option<DateTime<Utc>>> {
+) -> PersistenceResult<Option<Timestamp>> {
     match row
         .try_get::<Option<String>, _>(column)
         .table("alert_episodes")?

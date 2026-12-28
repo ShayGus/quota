@@ -19,7 +19,7 @@ pub mod places;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::tokens::{TokenCounts, TokenLogSource};
 use ring::digest;
 
@@ -52,7 +52,7 @@ pub struct LogRecord {
     /// A hash of the identity the tool gave it.
     pub key: String,
     /// When it was made.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// The model that made it.
     pub model: Option<String>,
     /// Its tokens.
@@ -121,7 +121,7 @@ pub async fn read(
     source: TokenLogSource,
     file: &LogFile,
     from: u64,
-    since: DateTime<Utc>,
+    since: Timestamp,
 ) -> Result<LogRead, LogError> {
     let path = file.path.clone();
     if opencode::is_database(source, &path) {

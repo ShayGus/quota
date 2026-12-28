@@ -6,7 +6,7 @@
 //! reports one. A window the source did not report becomes a not-reported
 //! window, never a zero.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -30,7 +30,7 @@ const USED_FIELD: &str = "percent";
 pub(crate) fn decode(
     envelope: &OpenCodeGoEnvelope,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let usage = envelope.usage();
     if usage.is_empty() {
@@ -117,7 +117,7 @@ fn windows() -> [WindowSpec; 3] {
 fn draft<'a>(
     pool: &'a QuotaPoolId,
     spec: &'a WindowSpec,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> WindowDraft<'a> {
     WindowDraft {
         provider: ProviderId::OpenCodeGo,
@@ -137,7 +137,7 @@ fn draft<'a>(
 fn bucket_window(
     bucket: &OpenCodeGoBucket,
     draft: &WindowDraft<'_>,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let boundary = bucket
         .resets_at
@@ -223,7 +223,7 @@ mod tests {
             }))
             .expect("the documented payload decodes");
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let received_at = DateTime::from_timestamp(1_700_000_000, 0).expect("an instant");
+        let received_at = Timestamp::from_second(1_700_000_000).expect("an instant");
         let decoded = decode(&envelope, &pool, received_at).expect("the usage decodes");
         let rolling = decoded
             .windows
@@ -232,7 +232,7 @@ mod tests {
             .expect("the rolling window exists");
         assert_eq!(
             rolling.boundary.map(|boundary| boundary.at),
-            Some(received_at + chrono::Duration::seconds(3600)),
+            Some(received_at + jiff::SignedDuration::from_secs(3600)),
             "the reported replenishment time was dropped"
         );
     }

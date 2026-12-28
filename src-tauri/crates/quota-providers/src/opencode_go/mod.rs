@@ -16,7 +16,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, Secret, SecretStore,
@@ -104,7 +104,7 @@ impl OpenCodeGoAdapter {
             serde_json::from_value(reply.body).map_err(|_| ProviderError::UnsupportedSchema {
                 detail: "the payload did not match the supported OpenCode Go shape".to_owned(),
             })?;
-        let decoded: DecodedUsage = mapping::decode(&envelope, &pool, Utc::now())?;
+        let decoded: DecodedUsage = mapping::decode(&envelope, &pool, Timestamp::now())?;
         let identity = VerifiedIdentity {
             principal_label: principal_label.to_owned(),
             workspace_label: None,

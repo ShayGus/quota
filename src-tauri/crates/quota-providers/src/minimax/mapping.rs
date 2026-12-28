@@ -7,7 +7,7 @@
 //! plan is reported as unlimited with zero totals; it is left out rather than
 //! shown as untouched quota.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -34,7 +34,7 @@ const FIVE_HOURS: i64 = 18_000;
 pub(crate) fn decode(
     buckets: &[Bucket],
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let mut decoded = DecodedUsage::new();
     for bucket in buckets {
@@ -95,7 +95,7 @@ impl Window<'_> {
         resource: &str,
         label: &str,
         pool: &QuotaPoolId,
-        received_at: DateTime<Utc>,
+        received_at: Timestamp,
     ) -> Result<QuotaWindow, ProviderError> {
         let bucket = format!("{resource}:{}", self.bucket);
         let draft = WindowDraft {
@@ -167,10 +167,7 @@ fn outside_plan(bucket: &Bucket) -> bool {
 fn interval_category(bucket: &Bucket) -> QuotaCategory {
     let start = bucket.start_time.as_ref().and_then(decode::reset_epoch);
     let end = bucket.end_time.as_ref().and_then(decode::reset_epoch);
-    match start
-        .zip(end)
-        .map(|(start, end)| (end - start).num_seconds())
-    {
+    match start.zip(end).map(|(start, end)| (end - start).as_secs()) {
         Some(FIVE_HOURS) => QuotaCategory::Session,
         Some(86_400) => QuotaCategory::Daily,
         _ => QuotaCategory::Custom,
@@ -192,7 +189,7 @@ mod tests {
     fn decoded(body: serde_json::Value) -> DecodedUsage {
         let envelope: RemainsEnvelope = serde_json::from_value(body).expect("the body decodes");
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let received_at = DateTime::from_timestamp(1_700_000_000, 0).expect("an instant");
+        let received_at = Timestamp::from_second(1_700_000_000).expect("an instant");
         decode(envelope.buckets(), &pool, received_at).expect("the buckets decode")
     }
 

@@ -1,6 +1,6 @@
 //! The one-time code that pairs a phone, and the key a paired phone keeps.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use ring::digest::{SHA256, digest};
 use ring::rand::{SecureRandom, SystemRandom};
 
@@ -24,7 +24,7 @@ pub(super) struct Pairing {
 
 struct Waiting {
     code_hash: String,
-    expires_at: DateTime<Utc>,
+    expires_at: Timestamp,
     attempts_left: u8,
 }
 
@@ -41,12 +41,9 @@ impl std::fmt::Debug for Waiting {
 
 impl Pairing {
     /// Issues a fresh code, which replaces any code still waiting.
-    pub(super) fn start(
-        &mut self,
-        now: DateTime<Utc>,
-    ) -> Result<(String, DateTime<Utc>), NoRandomness> {
+    pub(super) fn start(&mut self, now: Timestamp) -> Result<(String, Timestamp), NoRandomness> {
         let code = new_code()?;
-        let expires_at = now + Duration::minutes(CODE_LIFETIME_MINUTES);
+        let expires_at = now + SignedDuration::from_mins(CODE_LIFETIME_MINUTES);
         self.waiting = Some(Waiting {
             code_hash: hash(&code),
             expires_at,
@@ -61,7 +58,7 @@ impl Pairing {
     }
 
     /// When the waiting code runs out, or `None` when no code can be used.
-    pub(super) fn expires_at(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    pub(super) fn expires_at(&self, now: Timestamp) -> Option<Timestamp> {
         self.waiting
             .as_ref()
             .map(|waiting| waiting.expires_at)
@@ -70,7 +67,7 @@ impl Pairing {
 
     /// Uses up the code when `typed` is right. A wrong one costs an attempt,
     /// and the last wrong one, like the expiry, ends the pairing.
-    pub(super) fn redeem(&mut self, typed: &str, now: DateTime<Utc>) -> bool {
+    pub(super) fn redeem(&mut self, typed: &str, now: Timestamp) -> bool {
         let Some(mut waiting) = self.waiting.take() else {
             return false;
         };

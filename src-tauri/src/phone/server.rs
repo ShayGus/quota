@@ -11,7 +11,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::clock::Clock;
 use quota_core::ports::{PhonePageConfig, PhonePageRepository, RepositoryError, StoredPhone};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -299,7 +299,7 @@ impl Site {
         };
         let response = Response::new(200, JSON, body);
         let now = self.clock.now();
-        if now - phone.last_seen_at < chrono::Duration::minutes(SEEN_EVERY_MINUTES) {
+        if now - phone.last_seen_at < jiff::SignedDuration::from_mins(SEEN_EVERY_MINUTES) {
             return response;
         }
         if let Err(error) = self.repository.mark_seen(&phone.id, now).await {
@@ -331,7 +331,7 @@ impl Site {
     async fn add_phone(
         &self,
         request: &Request,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Option<String>, RepositoryError> {
         let Ok(key) = new_key() else {
             return Ok(None);

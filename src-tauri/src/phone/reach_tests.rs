@@ -13,7 +13,7 @@
 use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 
-use chrono::Duration;
+use jiff::SignedDuration;
 use quota_contracts::{PhoneAddressKind, PhonePageState};
 use quota_core::ports::StoredPhone;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -332,7 +332,7 @@ async fn a_phone_on_plain_http_pairs_and_stays_paired() {
         assert!(!line.contains("Secure"), "{line}");
 
         let cookie = cookie_of(&answer).unwrap();
-        fixture.clock.advance(Duration::minutes(6));
+        fixture.clock.advance(SignedDuration::from_mins(6));
         let read =
             format!("GET /api/snapshot HTTP/1.1\r\nHost: {host}\r\nCookie: {cookie}\r\n\r\n");
         let page = ask(&site, &read, phone, HERE).await;

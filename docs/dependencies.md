@@ -162,13 +162,18 @@ declared `sqlx ^0.9.1`. SQLx 0.8 held `libsqlite3-sys` at 0.30, whose bundled SQ
 affected by RUSTSEC-2026-0459. The plugin needs Tauri 2.13 and Rust 1.94, so both moved in
 the same change, with `@tauri-apps/api` and `@tauri-apps/cli` on the matching minor.
 
+## Dates and times
+
+`jiff` holds every instant and day. The pinned Specta release candidate knows only `jiff`
+0.2, so each date that crosses to the renderer carries `#[specta(type = String)]`; drop
+those when the Specta set in the exception register moves to a release that knows
+`jiff` 1. `quota_domain::instant` keeps the exact date text already on disk.
+
 ## Open advisories without a fixed version
 
 These informational advisories have no fixed release, and `deny.toml` does not ignore
 them, so the weekly check keeps reporting them.
 
-- RUSTSEC-2026-0543: `chrono` is unmaintained. Quota's own crates use it for every
-  instant. Clearing it means moving that code to `jiff` or `time`.
 - RUSTSEC-2026-0370, -0371 and -0372: `zvariant`, `zbus_names` and `zvariant_derive` were
   merged into `zbus` 6. They come with `zbus` 5, on Linux only. `tauri-plugin-opener` and
   `tauri-plugin-single-instance` still declare `zbus ^5.9`, so they stay until both move.

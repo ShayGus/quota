@@ -13,7 +13,7 @@
 
 use std::collections::HashSet;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -44,7 +44,7 @@ const USED_FIELD: &str = "used_percent";
 pub(crate) fn decode(
     envelope: &CodexEnvelope,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let sets = envelope.limit_sets();
     let mut usage = DecodedUsage::new();
@@ -83,7 +83,7 @@ pub(crate) fn decode(
 fn account_windows(
     sets: &[&CodexLimitSet],
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
     usage: &mut DecodedUsage,
 ) -> Result<(), ProviderError> {
     let reported = sets.iter().find_map(|set| {
@@ -132,7 +132,7 @@ fn is_shorter_than(duration: i64) -> bool {
 fn named_windows(
     sets: &[&CodexLimitSet],
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
     usage: &mut DecodedUsage,
 ) -> Result<(), ProviderError> {
     let mut reported = HashSet::new();
@@ -173,7 +173,7 @@ fn account_window(
     wire: &CodexWindow,
     bucket: &str,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let duration = wire.duration_seconds();
     let draft = account_draft(
@@ -193,7 +193,7 @@ fn account_draft<'a>(
     bucket: &'a str,
     category: QuotaCategory,
     duration_seconds: Option<i64>,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> WindowDraft<'a> {
     WindowDraft {
         provider: ProviderId::Codex,
@@ -215,7 +215,7 @@ fn named_window(
     pool: &QuotaPoolId,
     bucket: &str,
     label: &str,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let duration = wire.duration_seconds();
     let draft = WindowDraft {
@@ -240,7 +240,7 @@ fn named_window(
 fn credit_window(
     credits: &CodexCredits,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let draft = WindowDraft {
         provider: ProviderId::Codex,
@@ -308,8 +308,8 @@ fn is_monthly(duration_seconds: i64) -> bool {
 /// Reads the used percentage, the reported boundary, and any validation issue.
 fn read_window(
     wire: &CodexWindow,
-    received_at: DateTime<Utc>,
-) -> (Measurement, Option<DateTime<Utc>>, Vec<QuotaIssue>) {
+    received_at: Timestamp,
+) -> (Measurement, Option<Timestamp>, Vec<QuotaIssue>) {
     let boundary = wire
         .reset_at
         .as_ref()

@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_contracts::{CommandError, PhonePage, PhonePageSettings, PhonePageState};
 use quota_core::clock::TestClock;
 use quota_core::ports::PhonePageConfig;
@@ -48,7 +48,7 @@ impl PhonePageSource for EmptyOverview {
     }
 }
 
-pub(super) fn start() -> DateTime<Utc> {
+pub(super) fn start() -> Timestamp {
     "2026-12-01T12:00:00Z".parse().unwrap()
 }
 
@@ -379,7 +379,7 @@ async fn neither_the_code_nor_the_key_is_stored() {
 async fn an_expired_or_withdrawn_code_pairs_nothing() {
     let fixture = Fixture::serving(None).await;
     let code = fixture.code().await;
-    fixture.clock.advance(Duration::minutes(10));
+    fixture.clock.advance(SignedDuration::from_mins(10));
     assert_eq!(fixture.pair(&code).await.0, 403);
 
     let code = fixture.code().await;
@@ -521,12 +521,12 @@ async fn a_visit_is_recorded_and_renews_the_cookie() {
     let (_, soon) = fixture.send("GET /api/snapshot", &[&host, &sent], "").await;
     assert_eq!(cookie_of(&soon), None);
 
-    fixture.clock.advance(Duration::minutes(6));
+    fixture.clock.advance(SignedDuration::from_mins(6));
     let (_, later) = fixture.send("GET /api/snapshot", &[&host, &sent], "").await;
     assert_eq!(cookie_of(&later), Some(cookie));
     let phones = fixture.service.status().await.unwrap().phones;
     assert_eq!(
         phones.first().unwrap().last_seen_at,
-        start() + Duration::minutes(6)
+        start() + SignedDuration::from_mins(6)
     );
 }

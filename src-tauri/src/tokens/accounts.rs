@@ -1,6 +1,6 @@
 //! Asking providers for the tokens they counted themselves.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_contracts::CommandError;
 use quota_contracts::commands::PastedCredential;
 use quota_core::ports::{ConnectionBinding, ProviderError, ReadContext, Secret};
@@ -12,16 +12,16 @@ use super::{TokenService, invalid, persistence};
 
 /// How long one account's counts stand before they are asked for again. No
 /// provider here counts more often than a day at a time.
-const EVERY: Duration = Duration::hours(1);
+const EVERY: SignedDuration = SignedDuration::from_hours(1);
 
 /// The deadline of one request.
-const LIMIT: Duration = Duration::seconds(10);
+const LIMIT: SignedDuration = SignedDuration::from_secs(10);
 
 /// How the last request for one account went.
 #[derive(Clone, Copy)]
 pub(super) struct Attempt {
     pub(super) problem: Option<TokenProblem>,
-    next_at: DateTime<Utc>,
+    next_at: Timestamp,
 }
 
 /// Whether a provider's tokens need a key other than the account's own.
@@ -77,7 +77,7 @@ impl TokenService {
         }
     }
 
-    async fn ask(&self, account: &AccountId, binding: &ConnectionBinding, now: DateTime<Utc>) {
+    async fn ask(&self, account: &AccountId, binding: &ConnectionBinding, now: Timestamp) {
         let attempt = match self.answer(account, binding, now).await {
             Ok(tokens) => {
                 if let Some(tokens) = tokens {
@@ -93,7 +93,7 @@ impl TokenService {
         self.note_problem(account, attempt).await;
     }
 
-    async fn keep_account(&self, account: &AccountId, tokens: &AccountTokens, now: DateTime<Utc>) {
+    async fn keep_account(&self, account: &AccountId, tokens: &AccountTokens, now: Timestamp) {
         let saved = self.parts.repository.save_account(account, tokens, now);
         if let Err(error) = saved.await {
             tracing::warn!(owner = %error.owner, "an account's token counts could not be saved");
@@ -104,7 +104,7 @@ impl TokenService {
         &self,
         account: &AccountId,
         binding: &ConnectionBinding,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Option<AccountTokens>, ProviderError> {
         let Some(adapter) = self.parts.providers.provider(binding.provider_id) else {
             return Ok(None);
@@ -235,14 +235,14 @@ impl TokenService {
     }
 }
 
-fn context(now: DateTime<Utc>) -> ReadContext {
+fn context(now: Timestamp) -> ReadContext {
     ReadContext {
         attempt_id: ConnectionAttemptId::generate(),
         deadline: Some(now + LIMIT),
     }
 }
 
-fn failed(provider: ProviderId, error: &ProviderError, now: DateTime<Utc>) -> Attempt {
+fn failed(provider: ProviderId, error: &ProviderError, now: Timestamp) -> Attempt {
     tracing::warn!(
         provider = provider.as_str(),
         code = error.diagnostic_code(),

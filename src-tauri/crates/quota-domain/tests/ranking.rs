@@ -7,7 +7,7 @@
     reason = "an integration test binary holds nothing but tests and compiles without cfg(test)"
 )]
 #![expect(clippy::unwrap_used, reason = "inline fixtures must be constructible")]
-use chrono::{DateTime, Duration};
+use jiff::{SignedDuration, Timestamp};
 use proptest::prelude::*;
 use quota_domain::account::ConnectionState;
 use quota_domain::ids::{AccountId, DefinitionVersion, QuotaPoolId, QuotaWindowId, ResourceId};
@@ -47,7 +47,7 @@ fn percent_window(window_id: &str, remaining: f64) -> QuotaWindow {
         period_started_at: None,
         boundary: None,
         observed_at: None,
-        received_at: DateTime::UNIX_EPOCH,
+        received_at: Timestamp::UNIX_EPOCH,
         valid_until: None,
         source: SourceKind::DocumentedApi,
         completeness: Completeness::Complete,
@@ -64,7 +64,7 @@ fn input<'a>(account: &'a AccountId, ordinal: u32, windows: &'a [QuotaWindow]) -
         monitoring_enabled: true,
         monitoring_paused: false,
         connection_state: ConnectionState::Connected,
-        now: DateTime::UNIX_EPOCH + Duration::hours(1),
+        now: Timestamp::UNIX_EPOCH + SignedDuration::from_hours(1),
     }
 }
 
@@ -74,7 +74,7 @@ fn uses_the_lowest_included_window_not_the_earliest_reset() {
     let mut monthly = percent_window("m", 0.0);
     monthly.category = QuotaCategory::Monthly;
     monthly.boundary = Some(Boundary {
-        at: DateTime::UNIX_EPOCH + Duration::days(12),
+        at: Timestamp::UNIX_EPOCH + SignedDuration::from_hours(288),
         kind: BoundaryKind::FullReset,
     });
     let windows = vec![
@@ -129,9 +129,9 @@ fn extra_spend_and_credit_balances_never_take_part() {
 #[test]
 fn a_stale_reading_never_becomes_a_current_rank() {
     let account = id("a");
-    let now = DateTime::UNIX_EPOCH + Duration::hours(3);
+    let now = Timestamp::UNIX_EPOCH + SignedDuration::from_hours(3);
     let mut window = percent_window("s", 12.0);
-    window.valid_until = Some(now - Duration::minutes(1));
+    window.valid_until = Some(now - SignedDuration::from_mins(1));
     let one_window = [window];
     let mut probe = input(&account, 1, &one_window);
     probe.now = now;
@@ -145,7 +145,7 @@ fn a_stale_reading_never_becomes_a_current_rank() {
 #[test]
 fn an_expired_boundary_reads_as_reset_pending() {
     let account = id("a");
-    let now = DateTime::UNIX_EPOCH + Duration::hours(3);
+    let now = Timestamp::UNIX_EPOCH + SignedDuration::from_hours(3);
     let mut window = percent_window("s", 80.0);
     window.boundary = Some(Boundary {
         at: now,

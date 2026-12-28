@@ -8,7 +8,7 @@
 //! History reads and retention live in a sibling private module; both are
 //! `impl` blocks on the same [`MeasurementRepository`].
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::Percent;
 use quota_domain::ids::{AccountId, DefinitionVersion, QuotaPoolId, QuotaWindowId, ResourceId};
 use quota_domain::quota::issue::QuotaIssue;
@@ -34,9 +34,9 @@ pub struct StoredMeasurement {
     /// The provider's version of the window definition.
     pub definition_version: u32,
     /// When the provider says it observed the value.
-    pub observed_at: Option<DateTime<Utc>>,
+    pub observed_at: Option<Timestamp>,
     /// When this process received it.
-    pub received_at: DateTime<Utc>,
+    pub received_at: Timestamp,
     /// Structured validation findings recorded with the reading.
     pub issues: Vec<QuotaIssue>,
 }
@@ -244,7 +244,7 @@ struct WindowDefinition {
     scope: QuotaScope,
     category: QuotaCategory,
     semantics: WindowSemantics,
-    duration: Option<chrono::Duration>,
+    duration: Option<jiff::SignedDuration>,
     metric_role: MetricRole,
     enforcement: Enforcement,
     source: SourceKind,
@@ -255,11 +255,11 @@ struct WindowDefinition {
 /// A window's latest changing measurement fields.
 struct WindowReading {
     measurement: Measurement,
-    period_started_at: Option<DateTime<Utc>>,
+    period_started_at: Option<Timestamp>,
     boundary: Option<Boundary>,
-    observed_at: Option<DateTime<Utc>>,
-    received_at: DateTime<Utc>,
-    valid_until: Option<DateTime<Utc>>,
+    observed_at: Option<Timestamp>,
+    received_at: Timestamp,
+    valid_until: Option<Timestamp>,
     issues: Vec<QuotaIssue>,
 }
 
@@ -324,7 +324,7 @@ fn read_definition(row: &sqlx::sqlite::SqliteRow) -> PersistenceResult<WindowDef
                     reason: "a stored duration was negative",
                 })
             } else {
-                Ok(chrono::Duration::seconds(seconds))
+                Ok(jiff::SignedDuration::from_secs(seconds))
             }
         })
         .transpose()?;
@@ -417,7 +417,7 @@ fn read_json_column<T: serde::de::DeserializeOwned>(
 fn optional_instant(
     row: &sqlx::sqlite::SqliteRow,
     column: &'static str,
-) -> PersistenceResult<Option<DateTime<Utc>>> {
+) -> PersistenceResult<Option<Timestamp>> {
     row.try_get::<Option<String>, _>(column)
         .table("latest_measurements")?
         .map(|text| codec::parse_instant(&text, "latest_measurements"))

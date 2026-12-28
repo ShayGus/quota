@@ -7,7 +7,7 @@
 //! ends. A window the plan does not report is left out, and a reset time
 //! Ollama does not give is not guessed.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -24,7 +24,7 @@ use crate::ollama::wire::{BalanceBody, Included, Limit};
 pub(crate) fn decode(
     body: &BalanceBody,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let Some(included) = body.included.as_ref() else {
         return Err(ProviderError::InvalidData {
@@ -73,7 +73,7 @@ pub(crate) fn decode(
 /// One window as the answer reports it: what is used, and when it resets.
 struct Reading {
     measurement: Result<Option<Measurement>, QuotaIssue>,
-    resets_at: Option<DateTime<Utc>>,
+    resets_at: Option<Timestamp>,
 }
 
 /// The window of `category` the answer reports, if it reports one. The
@@ -159,6 +159,7 @@ pub(crate) fn plan_label(plan: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quota_domain::instant::offset_text;
 
     fn pool() -> QuotaPoolId {
         QuotaPoolId::new("pool-1").expect("a pool id")
@@ -177,7 +178,7 @@ mod tests {
             },
             "purchased": { "balance_usd": 12.5 }
         }));
-        let usage = decode(&body, &pool(), Utc::now()).expect("the balance decodes");
+        let usage = decode(&body, &pool(), Timestamp::now()).expect("the balance decodes");
         assert_eq!(
             usage.windows.len(),
             2,
@@ -191,14 +192,7 @@ mod tests {
         let resets: Vec<String> = usage
             .windows
             .iter()
-            .map(|window| {
-                window
-                    .boundary
-                    .as_ref()
-                    .expect("a reset time")
-                    .at
-                    .to_rfc3339()
-            })
+            .map(|window| offset_text(window.boundary.as_ref().expect("a reset time").at))
             .collect();
         assert_eq!(
             resets,
@@ -215,7 +209,7 @@ mod tests {
                 "period": { "from": "2026-11-01T00:00:00Z", "until": "2026-12-01T00:00:00Z" }
             }
         }));
-        let usage = decode(&body, &pool(), Utc::now()).expect("the balance decodes");
+        let usage = decode(&body, &pool(), Timestamp::now()).expect("the balance decodes");
         assert_eq!(usage.windows.len(), 1);
         let window = &usage.windows[0];
         let left = window
@@ -227,7 +221,7 @@ mod tests {
             window
                 .boundary
                 .as_ref()
-                .map(|boundary| boundary.at.to_rfc3339()),
+                .map(|boundary| offset_text(boundary.at)),
             Some("2026-12-01T00:00:00+00:00".to_owned())
         );
     }
@@ -237,26 +231,26 @@ mod tests {
         let empty = body(serde_json::json!({
             "included": { "allowance_usd": 0, "balance_usd": 0 }
         }));
-        let usage = decode(&empty, &pool(), Utc::now()).expect("the balance decodes");
+        let usage = decode(&empty, &pool(), Timestamp::now()).expect("the balance decodes");
         assert!(usage.windows[0].measurement.remaining_percent().is_none());
         let bad = body(serde_json::json!({
             "included": { "weekly": { "remaining_percent": "lots" } }
         }));
-        let usage = decode(&bad, &pool(), Utc::now()).expect("the balance decodes");
+        let usage = decode(&bad, &pool(), Timestamp::now()).expect("the balance decodes");
         assert!(!usage.windows[0].issues.is_empty());
     }
 
     #[test]
     fn an_answer_without_included_usage_is_invalid() {
         assert!(matches!(
-            decode(&BalanceBody::default(), &pool(), Utc::now()),
+            decode(&BalanceBody::default(), &pool(), Timestamp::now()),
             Err(ProviderError::InvalidData { .. })
         ));
         assert!(matches!(
             decode(
                 &body(serde_json::json!({ "included": {} })),
                 &pool(),
-                Utc::now()
+                Timestamp::now()
             ),
             Err(ProviderError::InvalidData { .. })
         ));

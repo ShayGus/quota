@@ -6,7 +6,7 @@
 
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::tokens::TokenCounts;
 use serde::Deserialize;
 
@@ -109,7 +109,7 @@ fn turn(line: Line, session: &str) -> Option<LogRecord> {
     Some(LogRecord {
         // A turn carries no identity, so its session, time and size are it.
         key: hashed(&[session, &time.to_string(), &format!("{counts:?}")]),
-        at: DateTime::from_timestamp_millis(time)?,
+        at: Timestamp::from_millisecond(time).ok()?,
         model: model_name(model),
         counts,
     })
@@ -125,7 +125,7 @@ fn status(line: Line, session: &str) -> Option<LogRecord> {
     let at = seconds(line.timestamp?)?;
     let id = payload
         .message_id
-        .unwrap_or_else(|| at.timestamp_millis().to_string());
+        .unwrap_or_else(|| at.as_millisecond().to_string());
     Some(LogRecord {
         key: hashed(&[session, &id]),
         at,
@@ -140,7 +140,7 @@ fn status(line: Line, session: &str) -> Option<LogRecord> {
 }
 
 /// A time written as seconds with a fraction.
-fn seconds(seconds: f64) -> Option<DateTime<Utc>> {
+fn seconds(seconds: f64) -> Option<Timestamp> {
     let since_epoch = std::time::Duration::try_from_secs_f64(seconds).ok()?;
-    DateTime::from_timestamp_millis(i64::try_from(since_epoch.as_millis()).ok()?)
+    Timestamp::from_millisecond(i64::try_from(since_epoch.as_millis()).ok()?).ok()
 }

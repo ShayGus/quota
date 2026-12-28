@@ -16,7 +16,7 @@ use std::fs;
 use std::io::Write;
 use std::path::Path;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::tokens::{TokenCounts, TokenLogSource};
 use quota_providers::token_logs::{LogError, LogRecord, files, read};
 use sqlx::ConnectOptions;
@@ -38,7 +38,7 @@ fn put(folder: &Path, name: &str, text: &str) {
     fs::write(path, text).expect("the log is written");
 }
 
-fn time(text: &str) -> DateTime<Utc> {
+fn time(text: &str) -> Timestamp {
     text.parse().expect("a time")
 }
 

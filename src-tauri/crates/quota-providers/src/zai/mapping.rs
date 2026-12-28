@@ -7,7 +7,7 @@
 //! A count against an allowance is kept in its unit; without one, the
 //! server's rounded percentage is used.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -29,7 +29,7 @@ const WEEK: i64 = 604_800;
 pub(crate) fn decode(
     data: &QuotaData,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let mut decoded = DecodedUsage::new();
     for limit in &data.limits {
@@ -58,7 +58,7 @@ pub(crate) fn plan_label(level: Option<&str>) -> Option<String> {
 fn window(
     limit: &QuotaLimit,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<Option<QuotaWindow>, ProviderError> {
     let (resource, label, unit) = match limit.kind.as_deref() {
         Some("TOKENS_LIMIT") => (ACCOUNT_RESOURCE, "Tokens", QuotaUnit::Tokens),
@@ -164,7 +164,7 @@ mod tests {
     fn decoded(body: serde_json::Value) -> DecodedUsage {
         let envelope: QuotaEnvelope = serde_json::from_value(body).expect("the body decodes");
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let received_at = DateTime::from_timestamp(1_700_000_000, 0).expect("an instant");
+        let received_at = Timestamp::from_second(1_700_000_000).expect("an instant");
         decode(&envelope.data.expect("data"), &pool, received_at).expect("the meters decode")
     }
 
@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(session.category, QuotaCategory::Session);
         assert_eq!(session.scope.resource().as_str(), ACCOUNT_RESOURCE);
         assert_eq!(
-            session.boundary.map(|boundary| boundary.at.timestamp()),
+            session.boundary.map(|boundary| boundary.at.as_second()),
             Some(1_700_010_000),
             "the reset time is read as milliseconds"
         );
@@ -218,7 +218,7 @@ mod tests {
         )
         .expect("the body decodes");
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        let decoded = decode(&envelope.data.expect("data"), &pool, Utc::now());
+        let decoded = decode(&envelope.data.expect("data"), &pool, Timestamp::now());
         assert!(matches!(decoded, Err(ProviderError::InvalidData { .. })));
     }
 }

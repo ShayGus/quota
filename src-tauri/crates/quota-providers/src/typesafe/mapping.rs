@@ -8,7 +8,7 @@
 //! measured from the first reading after the account was added, as
 //! `OpenRouter`'s is (`quota_domain::balance`). It ranks like an allowance.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::balance::{BalanceReading, CreditGrant, CreditKind, CycleSpend};
 use quota_domain::ids::QuotaPoolId;
@@ -38,7 +38,7 @@ const CENTS: f64 = 100.0;
 pub(crate) fn decode(
     billing: &Billing,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let draft = WindowDraft {
         provider: ProviderId::Typesafe,
@@ -105,20 +105,18 @@ fn source(mut window: QuotaWindow) -> QuotaWindow {
 
 /// The grants that still count: not expired, with something left, and with
 /// readable amounts and an expiry. Others are left out, never guessed at.
-fn active_credits(credits: &[Credit], now: DateTime<Utc>) -> Vec<CreditGrant> {
+fn active_credits(credits: &[Credit], now: Timestamp) -> Vec<CreditGrant> {
     credits
         .iter()
         .filter_map(|credit| {
             let amount = cents(credit.amount.as_ref()).ok().flatten()?;
             let remaining = cents(credit.remaining.as_ref()).ok().flatten()?;
-            let expires_at = DateTime::parse_from_rfc3339(credit.expires_at.as_deref()?)
-                .ok()?
-                .with_timezone(&Utc);
+            let expires_at = quota_domain::instant::parse(credit.expires_at.as_deref()?)?;
             (remaining > 0 && amount > 0 && expires_at > now).then(|| CreditGrant {
                 kind: credit_kind(credit.reason.as_deref()),
                 amount_minor: amount,
                 remaining_minor: remaining.min(amount),
-                expires_at,
+                expires_at: expires_at.into(),
             })
         })
         .collect()
@@ -212,10 +210,8 @@ mod tests {
         QuotaPoolId::new("typesafe-pool").expect("a pool")
     }
 
-    fn now() -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339("2026-10-06T12:00:00Z")
-            .expect("a time")
-            .with_timezone(&Utc)
+    fn now() -> Timestamp {
+        "2026-10-06T12:00:00Z".parse::<Timestamp>().expect("a time")
     }
 
     #[test]

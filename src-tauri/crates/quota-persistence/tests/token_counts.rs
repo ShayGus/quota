@@ -15,7 +15,7 @@
 
 mod support;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use quota_core::ports::{
     AccountRepository, FileMark, LogFolder, TokenLogSettings, TokenRecord, TokenRepository,
 };
@@ -32,7 +32,7 @@ const MARK: FileMark = FileMark {
     offset: 850,
 };
 
-fn day(text: &str) -> NaiveDate {
+fn day(text: &str) -> Date {
     text.parse().unwrap()
 }
 

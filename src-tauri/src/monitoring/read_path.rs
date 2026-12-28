@@ -3,7 +3,7 @@
 //! It lives beside the coordinator rather than inside it, because deciding when
 //! an account may be read is a separate question from keeping the queue fed.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::clock::Clock;
 use quota_core::ports::ProviderError;
 use quota_domain::account::{ConnectionState, FetchState};
@@ -33,7 +33,7 @@ pub(super) struct ReadTarget {
 }
 
 /// The current time on the injected clock.
-pub(super) fn now(state: &RuntimeState) -> DateTime<Utc> {
+pub(super) fn now(state: &RuntimeState) -> Timestamp {
     state.clock.now()
 }
 
@@ -45,8 +45,8 @@ pub(super) async fn next_read_at(
     state: &RuntimeState,
     entry: &quota_core::accounts::RegisteredAccount,
     reason: RefreshReason,
-    backoff_until: Option<DateTime<Utc>>,
-) -> Option<DateTime<Utc>> {
+    backoff_until: Option<Timestamp>,
+) -> Option<Timestamp> {
     let policy = state
         .policies
         .read()
@@ -150,9 +150,9 @@ async fn stamp_dispatch_floor(
             .iter()
             .find(|policy| policy.provider_id == entry.binding.provider_id)
             .map_or_else(
-                || chrono::Duration::seconds(300),
+                || jiff::SignedDuration::from_secs(300),
                 |policy| {
-                    chrono::Duration::from_std(policy.strategy.minimum_interval())
+                    jiff::SignedDuration::try_from(policy.strategy.minimum_interval())
                         .unwrap_or_default()
                 },
             )
@@ -261,7 +261,7 @@ pub(super) async fn commit_reading(
             .ok_or_else(|| "account_removed_before_commit".to_owned())?;
         let next = next_read_at(state, &current, RefreshReason::Scheduled, None)
             .await
-            .unwrap_or(now + chrono::Duration::seconds(300));
+            .unwrap_or(now + jiff::SignedDuration::from_secs(300));
         registry
             .record_attempt(&request.account_id, FetchState::Idle, now, Some(next))
             .map_err(|error| error.to_string())?;
@@ -329,7 +329,7 @@ pub(super) async fn record_failure(
     .unwrap_or_else(|| {
         provider_retry_after
             .unwrap_or(now + delay)
-            .max(now + chrono::Duration::seconds(300))
+            .max(now + jiff::SignedDuration::from_secs(300))
     });
     state
         .backoff
@@ -386,12 +386,12 @@ pub(super) async fn failure_delay(
     entry: &quota_core::accounts::RegisteredAccount,
     attempts: u32,
     error: &ProviderError,
-) -> chrono::Duration {
+) -> jiff::SignedDuration {
     if let ProviderError::RateLimited {
         retry_after: Some(deadline),
     } = error
     {
-        return (*deadline - state.clock.now()).max(chrono::Duration::zero());
+        return (*deadline - state.clock.now()).max(jiff::SignedDuration::ZERO);
     }
     let policy = state
         .policies
@@ -401,7 +401,7 @@ pub(super) async fn failure_delay(
         .find(|policy| policy.provider_id == entry.binding.provider_id)
         .cloned();
     let delay = policy.map_or_else(
-        || chrono::Duration::minutes(5),
+        || jiff::SignedDuration::from_mins(5),
         |policy| policy.backoff_for_attempt(attempts),
     );
     if error.needs_reconnect() {
@@ -412,4 +412,4 @@ pub(super) async fn failure_delay(
 }
 
 /// The longest wait before a sign-in that stopped working is looked at again.
-const SIGN_IN_RETRY: chrono::Duration = chrono::Duration::minutes(5);
+const SIGN_IN_RETRY: jiff::SignedDuration = jiff::SignedDuration::from_mins(5);

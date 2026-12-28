@@ -5,7 +5,7 @@
 //! listed here once so the mapping does not have to know the field order, and
 //! so a newly documented product allowance is one line rather than a new branch.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
 use quota_domain::quota::window::{MetricRole, QuotaCategory, WindowSemantics};
@@ -105,7 +105,7 @@ impl FixedWindow<'_> {
     pub(super) fn draft<'a>(
         &self,
         pool: &'a QuotaPoolId,
-        received_at: DateTime<Utc>,
+        received_at: Timestamp,
     ) -> WindowDraft<'a> {
         WindowDraft {
             provider: ProviderId::Claude,

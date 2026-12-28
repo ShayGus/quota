@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::tokens::TokenCounts;
 use serde::Deserialize;
 
@@ -90,12 +90,12 @@ pub(super) fn records(line: &str, found: &mut Vec<LogRecord>) {
     let (event, millis) = params.meta.map_or((None, None), |meta| {
         (meta.event_id, meta.agent_timestamp_ms)
     });
-    let at: Option<DateTime<Utc>> = millis
-        .and_then(DateTime::from_timestamp_millis)
-        .or_else(|| DateTime::from_timestamp(timestamp?, 0));
+    let at: Option<Timestamp> = millis
+        .and_then(|millis| Timestamp::from_millisecond(millis).ok())
+        .or_else(|| Timestamp::from_second(timestamp?).ok());
     let Some(at) = at else { return };
     let session = params.session_id.unwrap_or_default();
-    let turn = event.unwrap_or_else(|| format!("{session} {}", at.timestamp_millis()));
+    let turn = event.unwrap_or_else(|| format!("{session} {}", at.as_millisecond()));
     let usage = params.update.usage;
     let models = usage.model_usage.unwrap_or_default();
     let parts: Vec<(Option<String>, Counts)> = if models.is_empty() {

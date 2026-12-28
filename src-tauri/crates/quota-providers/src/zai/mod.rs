@@ -10,7 +10,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, DiscoveredAccount, FetchOutcome, ProviderAdapter, ProviderError,
     ProviderFuture, ReadContext, Secret, SecretStore,
@@ -81,7 +81,7 @@ impl ZaiAdapter {
         let profile = keyed::check_binding(binding, ProviderId::Zai, key)?;
         let data = self.quota(key, &context).await?;
         let pool = decode::pool_id(ProviderId::Zai, &profile);
-        let decoded = mapping::decode(&data, &pool, Utc::now())?;
+        let decoded = mapping::decode(&data, &pool, Timestamp::now())?;
         let plan = decoded.plan_label.clone();
         Ok(decoded.into_outcome(identity(plan)))
     }

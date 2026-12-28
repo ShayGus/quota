@@ -194,7 +194,7 @@ async fn a_delivered_notification_leaves_the_undelivered_list() {
     assert_eq!(repo.undelivered_keys().await.unwrap().len(), 1);
 
     sqlx::query("UPDATE notification_outbox SET delivered_at = ? WHERE id = 1")
-        .bind(support::at(1).to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        .bind(format!("{:.3}", support::at(1)))
         .execute(&pool)
         .await
         .unwrap();

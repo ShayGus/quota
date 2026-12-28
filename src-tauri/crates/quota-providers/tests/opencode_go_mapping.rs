@@ -13,14 +13,14 @@
     reason = "fixture reads must fail loudly when a decode is wrong"
 )]
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_domain::provider::ProviderId;
 use quota_domain::quota::measurement::{Measurement, UnavailableReason};
 use quota_domain::quota::window::{BoundaryKind, QuotaCategory};
 use quota_providers::decode_offline;
 
-fn received_at() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_789_000_000, 0).unwrap()
+fn received_at() -> Timestamp {
+    Timestamp::from_second(1_789_000_000).unwrap()
 }
 
 fn fixture(name: &str) -> String {
@@ -79,8 +79,8 @@ fn the_stated_durations_are_mapped_exactly() {
     .unwrap();
     let session = &reading.category(QuotaCategory::Session)[0];
     let weekly = &reading.category(QuotaCategory::Weekly)[0];
-    assert_eq!(session.duration, Some(Duration::seconds(18_000)));
-    assert_eq!(weekly.duration, Some(Duration::seconds(604_800)));
+    assert_eq!(session.duration, Some(SignedDuration::from_secs(18_000)));
+    assert_eq!(weekly.duration, Some(SignedDuration::from_secs(604_800)));
 }
 
 /// A remaining percentage is converted, so the reading keeps one polarity.
@@ -285,7 +285,7 @@ fn one_local_account_keeps_stable_identities_across_reads() {
         ProviderId::OpenCodeGo,
         &payload,
         "opencode-a",
-        received_at() + Duration::hours(2),
+        received_at() + SignedDuration::from_hours(2),
     )
     .unwrap();
     assert_eq!(first.windows[0].id, second.windows[0].id);

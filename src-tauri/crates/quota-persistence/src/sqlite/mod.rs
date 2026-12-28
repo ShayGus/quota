@@ -20,7 +20,7 @@ mod reading_set;
 mod rows;
 mod window_writer;
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use jiff::Timestamp;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -104,10 +104,7 @@ impl SqliteRepositories {
 /// The wire names come from the domain types' own Serde representation, so a
 /// stored name cannot drift from the name the rest of the application uses.
 pub(crate) mod codec {
-    use super::{
-        DateTime, DeserializeOwned, PersistenceError, PersistenceResult, SecondsFormat, Serialize,
-        Utc,
-    };
+    use super::{DeserializeOwned, PersistenceError, PersistenceResult, Serialize, Timestamp};
 
     /// Renders a closed-vocabulary value as its stored text.
     pub(crate) fn encode<T: Serialize>(
@@ -141,21 +138,16 @@ pub(crate) mod codec {
     ///
     /// The format is fixed width to the millisecond, so stored instants sort
     /// correctly as text and a `WHERE at > ?` comparison is meaningful.
-    pub(crate) fn instant(at: DateTime<Utc>) -> String {
-        at.to_rfc3339_opts(SecondsFormat::Millis, true)
+    pub(crate) fn instant(at: Timestamp) -> String {
+        format!("{at:.3}")
     }
 
     /// Reads an instant back from its stored text.
-    pub(crate) fn parse_instant(
-        text: &str,
-        table: &'static str,
-    ) -> PersistenceResult<DateTime<Utc>> {
-        DateTime::parse_from_rfc3339(text)
-            .map(|value| value.with_timezone(&Utc))
-            .map_err(|_| PersistenceError::RowRejected {
-                table,
-                reason: "a stored timestamp is not RFC 3339 UTC text",
-            })
+    pub(crate) fn parse_instant(text: &str, table: &'static str) -> PersistenceResult<Timestamp> {
+        quota_domain::instant::parse(text).ok_or(PersistenceError::RowRejected {
+            table,
+            reason: "a stored timestamp is not RFC 3339 UTC text",
+        })
     }
 
     /// Renders a JSON column value.

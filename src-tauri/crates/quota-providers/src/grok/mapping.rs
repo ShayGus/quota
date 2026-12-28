@@ -5,7 +5,7 @@
 //! reports a monthly included quota instead. Either may carry an on-demand
 //! spend cap, which is a cap, not included quota.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -21,7 +21,7 @@ pub(crate) fn decode(
     weekly: Option<&BillingConfig>,
     monthly: Option<&BillingConfig>,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let mut decoded = DecodedUsage::new();
     let current = weekly.and_then(|config| Some((config, weekly_period(config, received_at)?)));
@@ -85,10 +85,10 @@ pub(crate) fn decode(
 }
 
 /// A current weekly period, and its end when the answer gives one.
-struct WeeklyPeriod(Option<DateTime<Utc>>);
+struct WeeklyPeriod(Option<Timestamp>);
 
 /// The weekly period, when the answer describes one that has not ended.
-fn weekly_period(config: &BillingConfig, now: DateTime<Utc>) -> Option<WeeklyPeriod> {
+fn weekly_period(config: &BillingConfig, now: Timestamp) -> Option<WeeklyPeriod> {
     let period = config.current_period.as_ref()?;
     let weekly = period
         .kind
@@ -106,7 +106,7 @@ fn push_on_demand(
     decoded: &mut DecodedUsage,
     config: &BillingConfig,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<(), ProviderError> {
     let cap = config.on_demand_cap.as_ref().and_then(Amount::value);
     let used = config.on_demand_used.as_ref().and_then(Amount::value);
@@ -152,8 +152,8 @@ impl<'a> Spec<'a> {
         &self,
         pool: &QuotaPoolId,
         used: f64,
-        ends: Option<DateTime<Utc>>,
-        received_at: DateTime<Utc>,
+        ends: Option<Timestamp>,
+        received_at: Timestamp,
     ) -> Result<QuotaWindow, ProviderError> {
         let draft = WindowDraft {
             provider: ProviderId::Grok,
@@ -184,7 +184,7 @@ fn product_label(product: &str) -> String {
 }
 
 /// A date string as an instant.
-fn instant(text: &str) -> Option<DateTime<Utc>> {
+fn instant(text: &str) -> Option<Timestamp> {
     decode::reset_instant(&Numberish::Text(text.to_owned()))
 }
 
@@ -213,9 +213,7 @@ mod tests {
             "productUsage": [ { "product": "GrokBuild", "usagePercent": 20 } ],
             "onDemandCap": { "val": 1000 }, "onDemandUsed": { "val": 250 }
         }}));
-        let now = DateTime::parse_from_rfc3339("2026-10-03T00:00:00Z")
-            .expect("a date")
-            .with_timezone(&Utc);
+        let now = "2026-10-03T00:00:00Z".parse::<Timestamp>().expect("a date");
         let usage = decode(Some(&weekly), None, &pool(), now).expect("the usage decodes");
         assert_eq!(usage.windows.len(), 3);
         let account = &usage.windows[0];
@@ -237,7 +235,8 @@ mod tests {
             "billingPeriodStart": "2026-10-01T00:00:00Z", "billingPeriodEnd": "2026-11-01T00:00:00Z",
             "monthlyLimit": { "val": 2000 }, "used": { "val": 500 }
         }}));
-        let usage = decode(None, Some(&monthly), &pool(), Utc::now()).expect("the usage decodes");
+        let usage =
+            decode(None, Some(&monthly), &pool(), Timestamp::now()).expect("the usage decodes");
         assert_eq!(usage.windows[0].category, QuotaCategory::Monthly);
         let left = usage.windows[0]
             .measurement

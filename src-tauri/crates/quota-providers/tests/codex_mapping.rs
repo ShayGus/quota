@@ -13,14 +13,14 @@
     reason = "fixture reads must fail loudly when a decode is wrong"
 )]
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_domain::provider::ProviderId;
 use quota_domain::quota::measurement::{Measurement, UnavailableReason};
 use quota_domain::quota::window::QuotaCategory;
 use quota_providers::decode_offline;
 
-fn received_at() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_789_000_000, 0).unwrap()
+fn received_at() -> Timestamp {
+    Timestamp::from_second(1_789_000_000).unwrap()
 }
 
 fn fixture(name: &str) -> String {
@@ -67,10 +67,10 @@ fn only_the_exact_session_duration_is_labelled_a_session() {
     .unwrap();
     let session = reading.category(QuotaCategory::Session);
     assert_eq!(session.len(), 1);
-    assert_eq!(session[0].duration, Some(Duration::seconds(18_000)));
+    assert_eq!(session[0].duration, Some(SignedDuration::from_secs(18_000)));
     let weekly = reading.category(QuotaCategory::Weekly);
     assert_eq!(weekly.len(), 1);
-    assert_eq!(weekly[0].duration, Some(Duration::seconds(604_800)));
+    assert_eq!(weekly[0].duration, Some(SignedDuration::from_secs(604_800)));
 }
 
 /// AC-03 and AC-04: Codex has no monthly allowance, and none is fabricated.
@@ -103,7 +103,7 @@ fn a_bucket_with_an_unrecognised_duration_keeps_its_own_category_and_scope() {
         .expect("the 30-day bucket keeps its own scope");
     assert_eq!(
         monthly_duration.duration,
-        Some(Duration::seconds(2_592_000))
+        Some(SignedDuration::from_secs(2_592_000))
     );
     assert_eq!(
         monthly_duration.scope.resource().as_str(),
@@ -275,7 +275,7 @@ fn one_local_account_keeps_stable_identities_across_reads() {
         ProviderId::Codex,
         &payload,
         "codex-a",
-        received_at() + Duration::hours(1),
+        received_at() + SignedDuration::from_hours(1),
     )
     .unwrap();
     assert_eq!(first.windows[0].id, second.windows[0].id);
@@ -385,7 +385,7 @@ fn a_lone_monthly_allowance_does_not_invent_a_second_one() {
     assert_eq!(reading.windows[0].category, QuotaCategory::Monthly);
     assert_eq!(
         reading.windows[0].duration,
-        Some(Duration::seconds(2_592_000))
+        Some(SignedDuration::from_secs(2_592_000))
     );
 }
 

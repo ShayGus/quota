@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use tokio::sync::mpsc;
 
 use quota_domain::ids::AccountId;
@@ -21,7 +21,7 @@ pub struct ScheduledRead {
     /// The binding generation the read belongs to.
     pub generation: u32,
     /// The earliest instant the read may start.
-    pub not_before: DateTime<Utc>,
+    pub not_before: Timestamp,
     /// Why the read was scheduled, for diagnostics.
     pub reason: ReadReason,
 }
@@ -121,9 +121,9 @@ pub enum Queued {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
+    use jiff::SignedDuration;
 
-    fn read(account: &str, not_before: DateTime<Utc>) -> ScheduledRead {
+    fn read(account: &str, not_before: Timestamp) -> ScheduledRead {
         ScheduledRead {
             account_id: AccountId::new(account).unwrap(),
             generation: 1,
@@ -135,27 +135,27 @@ mod tests {
     #[tokio::test]
     async fn repeated_work_for_one_account_coalesces_into_one_read() {
         let mut queue = DueQueue::new(4);
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         assert_eq!(
             queue
-                .enqueue(read("a", now + Duration::minutes(5)))
+                .enqueue(read("a", now + SignedDuration::from_mins(5)))
                 .unwrap(),
             Queued::Accepted
         );
         assert_eq!(
             queue
-                .enqueue(read("a", now + Duration::minutes(1)))
+                .enqueue(read("a", now + SignedDuration::from_mins(1)))
                 .unwrap(),
             Queued::Coalesced
         );
         let taken = queue.take().await.unwrap();
-        assert_eq!(taken.not_before, now + Duration::minutes(1));
+        assert_eq!(taken.not_before, now + SignedDuration::from_mins(1));
     }
 
     #[tokio::test]
     async fn a_full_queue_reports_backpressure_instead_of_growing() {
         let mut queue = DueQueue::new(1);
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         assert_eq!(queue.enqueue(read("a", now)).unwrap(), Queued::Accepted);
         assert_eq!(queue.enqueue(read("b", now)).unwrap_err(), QueueError::Full);
     }
@@ -163,10 +163,10 @@ mod tests {
     #[tokio::test]
     async fn distinct_accounts_are_kept_separate() {
         let mut queue = DueQueue::new(4);
-        let now = DateTime::UNIX_EPOCH;
+        let now = Timestamp::UNIX_EPOCH;
         queue.enqueue(read("a", now)).unwrap();
         queue
-            .enqueue(read("b", now + Duration::minutes(1)))
+            .enqueue(read("b", now + SignedDuration::from_mins(1)))
             .unwrap();
         let first = queue.take().await.unwrap();
         let second = queue.take().await.unwrap();

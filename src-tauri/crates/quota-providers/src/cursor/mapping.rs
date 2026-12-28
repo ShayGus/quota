@@ -6,7 +6,7 @@
 //! total; an enterprise seat gives an amount. On-demand spend beyond the plan
 //! is a spend cap, not included quota.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 use quota_domain::ids::QuotaPoolId;
 use quota_domain::provider::ProviderId;
@@ -23,7 +23,7 @@ use crate::decode::{self, DecodedUsage, Numberish, WindowDraft};
 pub(crate) fn decode(
     summary: &UsageSummary,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<DecodedUsage, ProviderError> {
     let usage = summary.individual_usage.as_ref();
     let ends = summary
@@ -90,7 +90,7 @@ fn draft<'a>(
     resource: &'a str,
     label: &'a str,
     role: MetricRole,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> WindowDraft<'a> {
     WindowDraft {
         provider: ProviderId::Cursor,
@@ -166,7 +166,7 @@ mod tests {
     fn decoded(body: serde_json::Value) -> DecodedUsage {
         let summary: UsageSummary = serde_json::from_value(body).expect("the body decodes");
         let pool = QuotaPoolId::new("pool-1").expect("a pool id");
-        decode(&summary, &pool, Utc::now()).expect("the summary decodes")
+        decode(&summary, &pool, Timestamp::now()).expect("the summary decodes")
     }
 
     #[test]

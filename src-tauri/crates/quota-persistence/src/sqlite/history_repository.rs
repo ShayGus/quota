@@ -5,7 +5,7 @@
 //! account's rows. Every statement here is therefore scoped by `account_id`,
 //! and a window that several accounts share does not make them siblings.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::ids::{AccountId, QuotaWindowId};
 use sqlx::Row;
 
@@ -21,7 +21,7 @@ pub struct HistoryEntry {
     /// The remaining percentage, when the reading had one.
     pub remaining_percent: Option<f64>,
     /// When the value was observed.
-    pub observed_at: DateTime<Utc>,
+    pub observed_at: Timestamp,
 }
 
 impl MeasurementRepository {

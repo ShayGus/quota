@@ -5,7 +5,7 @@
 //! features, so the transport keeps the dependency set the release audit
 //! approved.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::ProviderError;
 
 use crate::http::{Answers, HttpReply, ProviderHttp, endpoint, send};
@@ -29,7 +29,7 @@ pub(crate) struct PostRequest<'a> {
     /// The body.
     pub(crate) body: Body<'a>,
     /// The absolute deadline for the whole request, when one applies.
-    pub(crate) deadline: Option<DateTime<Utc>>,
+    pub(crate) deadline: Option<Timestamp>,
     /// Which answers are accepted.
     pub(crate) answers: Answers,
 }

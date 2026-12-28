@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use quota_domain::ids::AppInstanceId;
 use quota_domain::ranking::{
@@ -56,7 +56,7 @@ impl SnapshotBuilder {
         registry: &AccountRegistry,
         monitoring_state: &MonitoringState,
         persistence_status: &PersistenceStatus,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> AppSnapshot {
         self.revision = self.revision.saturating_add(1);
         let paused = monitoring_state == &MonitoringState::Paused;
@@ -123,7 +123,7 @@ fn unnamed() -> AccountOrder {
     })
 }
 
-fn project(entry: &RegisteredAccount, now: DateTime<Utc>) -> AccountSnapshot {
+fn project(entry: &RegisteredAccount, now: Timestamp) -> AccountSnapshot {
     AccountSnapshot {
         account_id: entry.stored.account_id.clone(),
         connection_id: entry.stored.connection.id.clone(),

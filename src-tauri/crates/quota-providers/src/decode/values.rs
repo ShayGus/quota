@@ -5,7 +5,8 @@
 //! and returns `None` rather than guessing, so no reset time is invented and no
 //! unusable number becomes a zero.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::fmt::rfc2822;
+use jiff::{SignedDuration, Timestamp};
 use quota_domain::quota::issue::QuotaIssue;
 use quota_domain::quota::measurement::{Measurement, PercentageMeasurement};
 use quota_domain::quota::units::DecimalPrecision;
@@ -80,7 +81,7 @@ fn decimal_places(text: &str) -> u8 {
 ///
 /// A value outside the representable range, or a time that is not a date at
 /// all, yields `None`: this crate never guesses a reset time.
-pub(crate) fn reset_instant(value: &Numberish) -> Option<DateTime<Utc>> {
+pub(crate) fn reset_instant(value: &Numberish) -> Option<Timestamp> {
     match value {
         Numberish::Number(_) => epoch_instant(value.whole()?),
         Numberish::Text(text) => {
@@ -88,23 +89,21 @@ pub(crate) fn reset_instant(value: &Numberish) -> Option<DateTime<Utc>> {
             if let Ok(seconds) = text.parse::<i64>() {
                 return epoch_instant(seconds);
             }
-            DateTime::parse_from_rfc3339(text)
-                .or_else(|_| DateTime::parse_from_rfc2822(text))
-                .ok()
-                .map(|parsed| parsed.with_timezone(&Utc))
+            quota_domain::instant::parse(text)
+                .or_else(|| rfc2822::DateTimeParser::new().parse_timestamp(text).ok())
         }
     }
 }
 
 /// Reads a reset instant written as epoch seconds or epoch milliseconds,
 /// telling them apart by size as the sources that mix them require.
-pub(crate) fn reset_epoch(value: &Numberish) -> Option<DateTime<Utc>> {
+pub(crate) fn reset_epoch(value: &Numberish) -> Option<Timestamp> {
     let whole = value.whole()?;
     if whole <= 0 {
         return None;
     }
     if whole > 100_000_000_000 {
-        return DateTime::from_timestamp_millis(whole);
+        return Timestamp::from_millisecond(whole).ok();
     }
     epoch_instant(whole)
 }
@@ -135,14 +134,16 @@ pub(crate) fn counted(
 }
 
 /// Converts epoch seconds into an instant, or `None` when out of range.
-fn epoch_instant(seconds: i64) -> Option<DateTime<Utc>> {
-    DateTime::from_timestamp(seconds, 0)
+fn epoch_instant(seconds: i64) -> Option<Timestamp> {
+    Timestamp::from_second(seconds).ok()
 }
 
 /// Reads a reset instant written as a delay in seconds from receipt.
-pub(crate) fn reset_after(value: &Numberish, received_at: DateTime<Utc>) -> Option<DateTime<Utc>> {
+pub(crate) fn reset_after(value: &Numberish, received_at: Timestamp) -> Option<Timestamp> {
     let seconds = value.whole()?;
-    received_at.checked_add_signed(Duration::seconds(seconds.max(0)))
+    received_at
+        .checked_add(SignedDuration::from_secs(seconds.max(0)))
+        .ok()
 }
 
 /// Reads a duration, converting from a per-unit scale when the source needs it.

@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::tokens::{TokenCounts, TokenLogSource};
 use serde::Deserialize;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqliteRow};
@@ -78,7 +78,7 @@ impl Numbers {
                 self.provider.as_deref().unwrap_or_default(),
                 self.model.as_deref().unwrap_or_default(),
             ]),
-            at: DateTime::from_timestamp_millis(created)?,
+            at: Timestamp::from_millisecond(created).ok()?,
             model: model_name(self.model),
             counts,
         })
@@ -126,7 +126,7 @@ pub(super) fn is_database(source: TokenLogSource, path: &Path) -> bool {
 }
 
 /// Counts every message since `since`, over a connection that cannot write.
-pub(super) async fn read(path: &Path, since: DateTime<Utc>) -> Result<Vec<LogRecord>, LogError> {
+pub(super) async fn read(path: &Path, since: Timestamp) -> Result<Vec<LogRecord>, LogError> {
     let unreadable = |_| LogError::Unreadable;
     let mut connection = SqliteConnectOptions::from_str("sqlite://")
         .map_err(unreadable)?
@@ -149,7 +149,7 @@ pub(super) async fn read(path: &Path, since: DateTime<Utc>) -> Result<Vec<LogRec
 
 async fn messages(
     connection: &mut SqliteConnection,
-    since: DateTime<Utc>,
+    since: Timestamp,
 ) -> Result<Vec<LogRecord>, sqlx::Error> {
     let mut records = Vec::new();
     for (table, query) in TABLES {
@@ -162,7 +162,7 @@ async fn messages(
             continue;
         }
         let rows = sqlx::query(query)
-            .bind(since.timestamp_millis())
+            .bind(since.as_millisecond())
             .fetch_all(&mut *connection)
             .await?;
         records.extend(rows.iter().filter_map(|row| numbers(row).record()));

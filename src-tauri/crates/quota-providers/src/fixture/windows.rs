@@ -4,7 +4,7 @@
 //! depends on the network, on the absolute clock value, or on another account's
 //! state.
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use quota_core::ports::{ConnectionBinding, ProviderError, ReadContext};
 #[cfg(feature = "test-fixtures")]
 use quota_core::{accounts::AccountRegistry, ports::AccountRepository};
@@ -72,7 +72,7 @@ pub fn fixture_binding(profile: FixtureProfile) -> ConnectionBinding {
 pub(crate) fn windows(
     profile: FixtureProfile,
     pool: &QuotaPoolId,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<Vec<QuotaWindow>, ProviderError> {
     specs(profile)
         .iter()
@@ -208,7 +208,7 @@ fn precision(places: u8) -> Result<DecimalPrecision, ProviderError> {
 fn window(
     pool: &QuotaPoolId,
     spec: &WindowSpec,
-    received_at: DateTime<Utc>,
+    received_at: Timestamp,
 ) -> Result<QuotaWindow, ProviderError> {
     let bucket = spec.bucket;
     let resource = ResourceId::new(bucket).map_err(|_| fixture_error())?;
@@ -234,7 +234,7 @@ fn window(
     };
     let boundary = spec
         .boundary_minutes
-        .map(|minutes| received_at + Duration::minutes(minutes))
+        .map(|minutes| received_at + SignedDuration::from_mins(minutes))
         .map(|at| Boundary {
             at,
             kind: match spec.semantics {
@@ -257,7 +257,7 @@ fn window(
         period_started_at: None,
         boundary,
         observed_at: None,
-        received_at: Utc::now(),
+        received_at: Timestamp::now(),
         valid_until: None,
         source: SourceKind::LocalCapture,
         completeness: Completeness::Complete,
@@ -307,7 +307,7 @@ pub async fn seed_sample_accounts(
     if !registry.is_empty() {
         return Ok(());
     }
-    let now = Utc::now();
+    let now = Timestamp::now();
     for (index, profile) in FixtureProfile::ALL.into_iter().enumerate() {
         let role = SAMPLE_ROLES.get(index).copied().unwrap_or("Sample");
         let seeded = sample_account(adapter, profile, role, now).await?;
@@ -334,7 +334,7 @@ async fn sample_account(
     adapter: &crate::fixture::FixtureAdapter,
     profile: FixtureProfile,
     role: &str,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<quota_core::ports::StoredAccount, String> {
     use quota_core::ports::ProviderAdapter as _;
     use quota_domain::account::{AccountCardinality, ConnectionState, ConnectionSummary};
@@ -373,7 +373,7 @@ async fn sample_account(
         fetch_state: FetchState::Idle,
         last_attempt_at: Some(now),
         last_success_at: Some(now),
-        next_attempt_at: Some(now + Duration::seconds(300)),
+        next_attempt_at: Some(now + SignedDuration::from_secs(300)),
         identity: Some(identity),
         windows: read.windows,
         expected_but_missing_window_ids: read.expected_but_missing,

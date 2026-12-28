@@ -25,7 +25,7 @@ pub(crate) mod wire;
 
 use std::sync::Arc;
 
-use chrono::Utc;
+use jiff::Timestamp;
 use quota_core::ports::{
     ConnectionBinding, ConsoleSignIn, DiscoveredAccount, FetchOutcome, ProviderAdapter,
     ProviderError, ProviderFuture, ReadContext, Secret, SecretStore,
@@ -139,7 +139,7 @@ impl TypesafeAdapter {
             }
         }
         let pool = decode::pool_id(ProviderId::Typesafe, POOL_SEED);
-        let decoded = mapping::decode(&billing, &pool, Utc::now())?;
+        let decoded = mapping::decode(&billing, &pool, Timestamp::now())?;
         let plan = decoded.plan_label.clone();
         Ok(decoded.into_outcome(identity(plan)))
     }

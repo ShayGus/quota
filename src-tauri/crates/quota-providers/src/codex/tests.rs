@@ -50,7 +50,7 @@ async fn decisive_errors_win_from_either_endpoint() {
                 statuses.push(("404 Not Found", "{}"));
             }
             statuses.push((status, "refused"));
-            let before = Utc::now();
+            let before = Timestamp::now();
             let error = read_endpoints(&statuses).await.unwrap_err();
             match status {
                 "401 Unauthorized" => assert_eq!(error, ProviderError::Authentication),
@@ -62,7 +62,7 @@ async fn decisive_errors_win_from_either_endpoint() {
                     else {
                         panic!("expected a rate limit with its deadline");
                     };
-                    assert!(deadline >= before + chrono::Duration::seconds(60));
+                    assert!(deadline >= before + jiff::SignedDuration::from_secs(60));
                 }
             }
         }

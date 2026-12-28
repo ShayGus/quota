@@ -1,7 +1,7 @@
 //! Account, reading, and history port adapters over typed `SQLite` repositories.
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_core::ports::{
     AccountRepository as AccountPort, HistoryRepository as HistoryPort, RepositoryError,
     StoredAccount,
@@ -334,7 +334,7 @@ impl AccountPort for SqliteAccountPortAdapter {
         &self,
         account_id: &AccountId,
         windows: &[quota_domain::quota::window::QuotaWindow],
-        _observed_at: Option<DateTime<Utc>>,
+        _observed_at: Option<Timestamp>,
     ) -> Result<(), RepositoryError> {
         self.repositories
             .measurements()
@@ -355,7 +355,7 @@ impl AccountPort for SqliteAccountPortAdapter {
         else {
             return Ok(None);
         };
-        let now = Utc::now();
+        let now = Timestamp::now();
         let input = quota_domain::ranking::RankingInput {
             account_id: &account.account_id,
             connection_ordinal: account.connection_ordinal,

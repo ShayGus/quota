@@ -7,7 +7,7 @@
 //! Connection statements live in [`crate::sqlite::connection_repository`]; both
 //! modules are `impl` blocks on the same [`AccountRepository`].
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use quota_domain::account::{ConnectionState, FetchState, VerifiedIdentity};
 use quota_domain::ids::{AccountId, ConnectionId, QuotaPoolId};
 use quota_domain::provider::ProviderId;
@@ -54,11 +54,11 @@ pub struct AccountRecord {
     /// How the last read attempt went.
     pub fetch_state: FetchState,
     /// When the last read attempt ran.
-    pub last_attempt_at: Option<DateTime<Utc>>,
+    pub last_attempt_at: Option<Timestamp>,
     /// When a reading was last accepted.
-    pub last_success_at: Option<DateTime<Utc>>,
+    pub last_success_at: Option<Timestamp>,
     /// When the next read becomes eligible.
-    pub next_attempt_at: Option<DateTime<Utc>>,
+    pub next_attempt_at: Option<Timestamp>,
     /// The verified identity, when one was confirmed.
     pub verified_identity: Option<VerifiedIdentity>,
     /// Whether the card shows the account's API key spend limit.
@@ -222,9 +222,9 @@ impl AccountRepository {
         &self,
         account_id: &AccountId,
         state: FetchState,
-        attempted_at: Option<DateTime<Utc>>,
-        succeeded_at: Option<DateTime<Utc>>,
-        next_attempt_at: Option<DateTime<Utc>>,
+        attempted_at: Option<Timestamp>,
+        succeeded_at: Option<Timestamp>,
+        next_attempt_at: Option<Timestamp>,
     ) -> PersistenceResult<()> {
         Self::record_attempt_on(
             &self.pool,
@@ -243,9 +243,9 @@ impl AccountRepository {
         executor: impl sqlx::SqliteExecutor<'e>,
         account_id: &AccountId,
         state: FetchState,
-        attempted_at: Option<DateTime<Utc>>,
-        succeeded_at: Option<DateTime<Utc>>,
-        next_attempt_at: Option<DateTime<Utc>>,
+        attempted_at: Option<Timestamp>,
+        succeeded_at: Option<Timestamp>,
+        next_attempt_at: Option<Timestamp>,
     ) -> PersistenceResult<()> {
         let encoded = codec::encode(&state, "accounts")?;
         let updated = sqlx::query(

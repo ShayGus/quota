@@ -5,7 +5,7 @@
 //! is that one episode key can hold at most one queued notification, which is
 //! what stops a threshold crossing from producing a storm.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 use crate::error::{PersistenceResult, TableContext};
 use crate::sqlite::alert_repository::{AlertRepository, EpisodeKey, EpisodeParts, outbox_key};
@@ -23,7 +23,7 @@ impl AlertRepository {
     pub async fn enqueue_notification(
         &self,
         key: &EpisodeKey,
-        created_at: DateTime<Utc>,
+        created_at: Timestamp,
     ) -> PersistenceResult<bool> {
         let parts = EpisodeParts::of(key);
         let episode_key = outbox_key(key)?;

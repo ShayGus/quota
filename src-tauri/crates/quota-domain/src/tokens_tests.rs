@@ -4,7 +4,7 @@
 
 use super::*;
 
-fn day(text: &str) -> NaiveDate {
+fn day(text: &str) -> Date {
     text.parse().unwrap()
 }
 
